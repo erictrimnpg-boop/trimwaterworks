@@ -1,0 +1,4 @@
+{
+  "_help": "Add before/after photo pairs. Put the photos in public/img/work/ and list them here. Example: {\"title\": \"Pool clean-up\", \"before\": \"/img/work/pool-before.webp\", \"after\": \"/img/work/pool-after.webp\"}",
+  "pairs": []
+}

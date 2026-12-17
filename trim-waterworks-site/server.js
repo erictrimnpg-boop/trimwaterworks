@@ -17,6 +17,8 @@
 //     NOTIFY_SMS      phone that gets the text. Default: +17075086544
 //   SITE_URL       your site address. Default: https://www.trimwaterworks.com
 //   FORMSUBMIT     set to "off" to stop using FormSubmit
+//   Google reviews (optional): GOOGLE_PLACES_API_KEY and GOOGLE_PLACE_ID show your real Google reviews
+//                  on the homepage. Without them, reviews come from public/data/reviews.json.
 //   UPLOAD_DIR     where estimate photos are saved. Default: ./uploads. On Railway, add a Volume
 //                  mounted at /data and set UPLOAD_DIR=/data so photos survive redeploys.
 //
@@ -87,6 +89,7 @@ const TYPES = {
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
+  ".mp4": "video/mp4",
 };
 
 const SECURITY_HEADERS = {
@@ -99,6 +102,7 @@ const SECURITY_HEADERS = {
 function resolveFile(urlPath) {
   let p = decodeURIComponent(urlPath.split("?")[0]);
   if (p === "/") p = "/index.html";
+  if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
   if (!path.extname(p)) p += ".html";
   const full = path.normalize(path.join(PUBLIC_DIR, p));
   if (!full.startsWith(PUBLIC_DIR)) return null; // block path traversal
@@ -115,6 +119,23 @@ function serveStatic(req, res) {
   if (!file) return send(res, 400, "Bad request", "text/plain");
   fs.stat(file, (se, stat) => {
     const lastMod = se ? null : stat.mtime.toUTCString();
+    // video: answer byte-range requests (Safari and iPhone need this to play the hero video)
+    if (!se && path.extname(file).toLowerCase() === ".mp4") {
+      const size = stat.size, range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || "");
+      const head = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400", ...SECURITY_HEADERS };
+      if (range) {
+        let start = range[1] === "" ? size - Number(range[2]) : Number(range[1]);
+        let end = range[1] !== "" && range[2] !== "" ? Number(range[2]) : size - 1;
+        if (isNaN(start) || start < 0 || start >= size || end < start) { res.writeHead(416, { "Content-Range": `bytes */${size}`, ...SECURITY_HEADERS }); return res.end(); }
+        end = Math.min(end, size - 1);
+        res.writeHead(206, { ...head, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": end - start + 1 });
+        if (req.method === "HEAD") return res.end();
+        return fs.createReadStream(file, { start, end }).pipe(res);
+      }
+      res.writeHead(200, { ...head, "Content-Length": size });
+      if (req.method === "HEAD") return res.end();
+      return fs.createReadStream(file).pipe(res);
+    }
     if (lastMod && req.headers["if-modified-since"] === lastMod) {
       res.writeHead(304, { ...SECURITY_HEADERS, "Last-Modified": lastMod });
       return res.end();
@@ -258,6 +279,43 @@ async function notify(subject, fields, photos = []) {
   return emailed || texted;
 }
 
+
+// ---- reviews: real Google reviews when configured, otherwise public/data/reviews.json ----
+let reviewCache = { at: 0, data: null };
+async function getReviews() {
+  if (reviewCache.data && Date.now() - reviewCache.at < 6 * 3600e3) return reviewCache.data;
+  const { GOOGLE_PLACES_API_KEY: key, GOOGLE_PLACE_ID: placeId } = process.env;
+  let data = null;
+  if (key && placeId) {
+    try {
+      const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+        headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "rating,userRatingCount,reviews,googleMapsUri" },
+        signal: timeout(8000),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        data = {
+          source: "google", rating: j.rating || null, count: j.userRatingCount || 0, url: j.googleMapsUri || "",
+          reviews: (j.reviews || []).map((v) => ({
+            name: (v.authorAttribution && v.authorAttribution.displayName) || "Google user",
+            photo: (v.authorAttribution && v.authorAttribution.photoUri) || "",
+            rating: v.rating || 5, text: (v.text && v.text.text) || (v.originalText && v.originalText.text) || "",
+            when: v.relativePublishTimeDescription || "", source: "Google",
+          })).filter((v) => v.text),
+        };
+      } else console.error("Google reviews failed:", r.status, (await r.text()).slice(0, 200));
+    } catch (e) { console.error("Google reviews error:", e.message); }
+  }
+  if (!data) {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, "data", "reviews.json"), "utf8"));
+      data = { source: "site", reviews: (j.reviews || []).filter((v) => v && v.text) };
+    } catch { data = { source: "site", reviews: [] }; }
+  }
+  reviewCache = { at: Date.now(), data };
+  return data;
+}
+
 async function handleForm(req, res, kind) {
   const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
   let html = false;
@@ -328,6 +386,9 @@ const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/estimate") return handleForm(req, res, "estimate");
   if (req.method === "POST" && req.url === "/api/contact") return handleForm(req, res, "contact");
   if (req.url === "/health") return send(res, 200, "ok", "text/plain");
+  if (req.method === "GET" && req.url.split("?")[0] === "/api/reviews") {
+    return getReviews().then((d) => send(res, 200, JSON.stringify(d), "application/json; charset=utf-8", { "Cache-Control": "public, max-age=600" }));
+  }
   if ((req.method === "GET" || req.method === "HEAD") && req.url.startsWith("/uploads/")) return serveUpload(req, res);
   if (req.method === "GET" || req.method === "HEAD") return serveStatic(req, res);
   send(res, 405, "Method not allowed", "text/plain");

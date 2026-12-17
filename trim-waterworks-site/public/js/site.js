@@ -27,6 +27,98 @@
     el.textContent = new Date().getFullYear();
   });
 
+
+  // ---- services dropdown (click/tap; hover on desktop is CSS) ----
+  document.querySelectorAll(".nav-drop .drop-btn").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var open = b.getAttribute("aria-expanded") !== "true";
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      b.parentElement.classList.toggle("open", open);
+    });
+  });
+  document.addEventListener("click", function () {
+    document.querySelectorAll(".nav-drop.open").forEach(function (d) { d.classList.remove("open"); d.querySelector(".drop-btn").setAttribute("aria-expanded", "false"); });
+  });
+
+  // ---- hero video: smaller file on phones, no motion if the visitor prefers less motion ----
+  var vid = document.querySelector(".hero-video");
+  if (vid) {
+    var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var toggle = document.querySelector("[data-video-toggle]");
+    if (!reduce) {
+      vid.src = window.innerWidth < 760 ? vid.dataset.srcSm : vid.dataset.srcLg;
+      vid.muted = true;
+      var p = vid.play(); if (p && p.catch) p.catch(function () {});
+    } else if (toggle) toggle.hidden = true;
+    if (toggle) toggle.addEventListener("click", function () {
+      if (vid.paused) { vid.play(); toggle.setAttribute("aria-label", "Pause background video"); toggle.classList.remove("paused"); }
+      else { vid.pause(); toggle.setAttribute("aria-label", "Play background video"); toggle.classList.add("paused"); }
+    });
+  }
+
+  // ---- "Need a hand?" helper ----
+  var helper = document.querySelector("[data-helper]");
+  if (helper) {
+    var hb = helper.querySelector(".helper-btn"), hp = helper.querySelector(".helper-panel");
+    var setH = function (open) { hp.hidden = !open; hb.setAttribute("aria-expanded", open ? "true" : "false"); helper.classList.toggle("open", open); };
+    hb.addEventListener("click", function () { setH(hp.hidden); });
+    helper.querySelector(".helper-x").addEventListener("click", function () { setH(false); hb.focus(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !hp.hidden) setH(false); });
+  }
+
+  // ---- editable settings (public/data/site-settings.json) ----
+  if (document.querySelector("[data-setting], [data-review-link]")) {
+    fetch("/data/site-settings.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (cfg) {
+      document.querySelectorAll("[data-setting]").forEach(function (el) {
+        var v = cfg[el.dataset.setting];
+        if (typeof v === "string" && v.trim()) el.textContent = v.trim();
+      });
+      if (cfg.poolPlanPrice && cfg.poolPlanPrice.trim()) document.querySelectorAll("[data-plan]").forEach(function (b) { b.classList.add("has-price"); });
+      if (cfg.googleReviewUrl && /^https:\/\//.test(cfg.googleReviewUrl)) document.querySelectorAll("[data-review-link]").forEach(function (a) { a.href = cfg.googleReviewUrl; a.target = "_blank"; a.rel = "noopener"; a.firstChild.textContent = "Leave a Google review "; });
+    }).catch(function () {});
+  }
+
+  // ---- reviews: only real ones, from Google or public/data/reviews.json ----
+  var revBox = document.querySelector("[data-reviews]");
+  if (revBox) {
+    fetch("/api/reviews").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.reviews || !d.reviews.length) return;
+      var esc = function (t) { var x = document.createElement("div"); x.textContent = t; return x.innerHTML; };
+      var cards = d.reviews.slice(0, 6).map(function (v) {
+        var n = Math.max(1, Math.min(5, Math.round(v.rating || 5)));
+        return '<figure class="review reveal in"><div class="stars" aria-label="' + n + ' out of 5 stars">' + "★★★★★".slice(0, n) + '<span>' + "★★★★★".slice(n) + '</span></div>' +
+          '<blockquote>' + esc(v.text.length > 420 ? v.text.slice(0, 417) + "…" : v.text) + '</blockquote>' +
+          '<figcaption>' + esc(v.name || "Customer") + (v.when ? ' · ' + esc(v.when) : '') + (v.source ? ' · ' + esc(v.source) : '') + '</figcaption></figure>';
+      }).join("");
+      revBox.insertAdjacentHTML("afterbegin", cards);
+      revBox.classList.add("has-reviews");
+      var badge = document.querySelector("[data-reviews-badge]");
+      if (badge && d.rating) { badge.innerHTML = "<b>" + Number(d.rating).toFixed(1) + "</b> ★ on Google" + (d.count ? " · " + d.count + " reviews" : ""); badge.hidden = false; }
+      if (d.url) document.querySelectorAll("[data-review-link]").forEach(function (a) { if (!/google/.test(a.href)) { a.href = d.url; a.target = "_blank"; a.rel = "noopener"; } });
+    }).catch(function () {});
+  }
+
+  // ---- before & after sliders (public/data/before-after.json) ----
+  var ba = document.querySelector("[data-before-after]");
+  if (ba) {
+    fetch("/data/before-after.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.pairs || !d.pairs.length) return;
+      var safe = function (u) { return /^\/img\/[\w\/.-]+$/.test(u) ? u : ""; };
+      var esc = function (t) { var x = document.createElement("div"); x.textContent = t || ""; return x.innerHTML; };
+      ba.innerHTML = '<h3 class="ba-title">Before &amp; after</h3><div class="ba-grid">' + d.pairs.filter(function (p) { return safe(p.before) && safe(p.after); }).map(function (p) {
+        return '<figure class="ba"><div class="ba-frame"><img src="' + safe(p.after) + '" alt="After: ' + esc(p.title) + '" loading="lazy"><div class="ba-before"><img src="' + safe(p.before) + '" alt="Before: ' + esc(p.title) + '" loading="lazy"></div>' +
+          '<span class="ba-tag ba-tag-b">Before</span><span class="ba-tag ba-tag-a">After</span><input type="range" min="0" max="100" value="50" aria-label="Slide to compare before and after"></div><figcaption>' + esc(p.title) + '</figcaption></figure>';
+      }).join("") + '</div>';
+      ba.hidden = false;
+      ba.querySelectorAll(".ba-frame").forEach(function (f) {
+        var r = f.querySelector("input"), b = f.querySelector(".ba-before");
+        var set = function () { b.style.clipPath = "inset(0 " + (100 - r.value) + "% 0 0)"; f.style.setProperty("--pos", r.value + "%"); };
+        r.addEventListener("input", set); set();
+      });
+    }).catch(function () {});
+  }
+
   // ---- portfolio: filters + lightbox ----
   var filters = document.querySelectorAll(".work-filters .chip-btn");
   filters.forEach(function (b) {
@@ -63,13 +155,12 @@
   }
 
   // ---- game discount code: fill from ?promo= or a code won earlier on this device ----
-  var promo = document.getElementById("promo");
-  if (promo) {
+  document.querySelectorAll('input[name="promo"]').forEach(function (promo) {
     var qp = new URLSearchParams(location.search).get("promo"), won = 0;
     try { won = JSON.parse(localStorage.getItem("tw_discount") || "0"); } catch (e) {}
     var code = (qp || (won ? "BINX" + won : "")).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
     if (code) promo.value = code;
-  }
+  });
 
   // preselect a service from ?service=pool on the estimate page
   var params = new URLSearchParams(location.search);

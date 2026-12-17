@@ -1,0 +1,7 @@
+{
+  "_help": "Edit the values below, then commit. Leave a value empty (\"\") to use the default text on the site.",
+  "poolPlanLabel": "Maintenance plans",
+  "poolPlanPrice": "",
+  "poolPlanUnit": "",
+  "googleReviewUrl": ""
+}

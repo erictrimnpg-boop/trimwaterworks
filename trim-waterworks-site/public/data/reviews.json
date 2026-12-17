@@ -1,0 +1,4 @@
+{
+  "_help": "Paste real customer reviews here only (copied from Google, Yelp, texts or emails, with the customer's OK). Example entry: {\"name\": \"Jane D.\", \"rating\": 5, \"text\": \"Eric fixed our water heater...\", \"source\": \"Google\"}",
+  "reviews": []
+}
