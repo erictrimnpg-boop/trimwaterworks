@@ -41,24 +41,26 @@
     document.querySelectorAll(".nav-drop.open").forEach(function (d) { d.classList.remove("open"); d.querySelector(".drop-btn").setAttribute("aria-expanded", "false"); });
   });
 
-  // ---- hero video: smaller file on phones, no motion if the visitor prefers less motion ----
-  var vid = document.querySelector(".hero-video");
+  // ---- hero video: the original footage, muted and looping; poster shows until it can play ----
+  var vid = document.querySelector(".hero-bg");
   if (vid) {
     var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     var toggle = document.querySelector("[data-video-toggle]");
-    if (!reduce) {
-      vid.src = window.innerWidth < 760 ? vid.dataset.srcSm : vid.dataset.srcLg;
-      vid.muted = true;
-      vid.loop = true;
-      var p = vid.play(); if (p && p.catch) p.catch(function () {});
-      // belt and braces: restart if a browser ever stops at the end or stalls near it
-      vid.addEventListener("ended", function () { vid.currentTime = 0; vid.play(); });
-      vid.addEventListener("timeupdate", function () { if (vid.duration && vid.currentTime > vid.duration - 0.08) { vid.currentTime = 0; } });
-      document.addEventListener("visibilitychange", function () { if (!document.hidden && vid.paused && !(toggle && toggle.classList.contains("paused"))) vid.play().catch(function () {}); });
-    } else if (toggle) toggle.hidden = true;
+    var userPaused = false;
+    var show = function () { vid.classList.add("is-playing"); };
+    var tryPlay = function () { if (userPaused || reduce) return; vid.muted = true; var p = vid.play(); if (p && p.catch) p.catch(function () {}); };
+    if (reduce) { if (toggle) toggle.hidden = true; }
+    else {
+      vid.muted = true; vid.loop = true;
+      vid.addEventListener("playing", show);
+      vid.addEventListener("canplay", tryPlay);
+      vid.addEventListener("ended", function () { vid.currentTime = 0; tryPlay(); }); // backup for browsers that ignore loop
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) tryPlay(); });
+      if (vid.readyState >= 3) tryPlay();
+    }
     if (toggle) toggle.addEventListener("click", function () {
-      if (vid.paused) { vid.play(); toggle.setAttribute("aria-label", "Pause background video"); toggle.classList.remove("paused"); }
-      else { vid.pause(); toggle.setAttribute("aria-label", "Play background video"); toggle.classList.add("paused"); }
+      if (vid.paused) { userPaused = false; tryPlay(); toggle.setAttribute("aria-label", "Pause background video"); toggle.classList.remove("paused"); }
+      else { userPaused = true; vid.pause(); toggle.setAttribute("aria-label", "Play background video"); toggle.classList.add("paused"); }
     });
   }
 
