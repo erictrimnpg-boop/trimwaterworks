@@ -457,3 +457,4 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .reward-box b { color: #fff; letter-spacing: .06em; }
 .reward-box .btn { margin-top: 8px; min-height: 44px; font-size: 17px; }
 @media (max-width: 860px) { .side-card .reward-box { grid-column: 1 / -1; margin: 0; } }
+.tagline { font: italic 800 22px/1.2 var(--display); text-transform: uppercase; color: var(--forest); margin-top: 18px; }
