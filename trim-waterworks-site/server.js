@@ -17,6 +17,11 @@
 //     NOTIFY_SMS      phone that gets the text. Default: +17075086544
 //   SITE_URL       your site address. Default: https://www.trimwaterworks.com
 //   FORMSUBMIT     set to "off" to stop using FormSubmit
+//   UPLOAD_DIR     where estimate photos are saved. Default: ./uploads. On Railway, add a Volume
+//                  mounted at /data and set UPLOAD_DIR=/data so photos survive redeploys.
+//
+// Estimate photos: each email lists a private link to every photo (and Resend also attaches them).
+// Photos are deleted automatically after 90 days.
 
 const http = require("http");
 const fs = require("fs");
@@ -24,6 +29,50 @@ const path = require("path");
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
+const crypto = require("crypto");
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "uploads"));
+const MAX_PHOTOS = 6, MAX_PHOTO_BYTES = 6 * 1024 * 1024, KEEP_DAYS = 90;
+try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) { console.error("Cannot create upload folder:", e.message); }
+
+// Accepts [{name, type, data: "data:image/jpeg;base64,..."}], keeps real JPEG/PNG/WebP images only.
+function savePhotos(list) {
+  const saved = [];
+  for (const p of [].concat(list || []).slice(0, MAX_PHOTOS)) {
+    try {
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(p && p.data || ""));
+      if (!m) continue;
+      const buf = Buffer.from(m[2], "base64");
+      if (!buf.length || buf.length > MAX_PHOTO_BYTES) continue;
+      const isJpg = buf[0] === 0xff && buf[1] === 0xd8, isPng = buf.slice(0, 4).toString("hex") === "89504e47",
+        isWebp = buf.slice(0, 4).toString() === "RIFF" && buf.slice(8, 12).toString() === "WEBP";
+      const ext = isJpg ? "jpg" : isPng ? "png" : isWebp ? "webp" : null;
+      if (!ext) continue;
+      const id = crypto.randomBytes(16).toString("hex") + "." + ext;
+      fs.writeFileSync(path.join(UPLOAD_DIR, id), buf);
+      saved.push({ id, ext, buf, url: `${SITE_URL}/uploads/${id}` });
+    } catch (e) {
+      console.error("Photo save error:", e.message);
+    }
+  }
+  return saved;
+}
+function cleanupUploads() {
+  fs.readdir(UPLOAD_DIR, (err, files) => {
+    if (err) return;
+    const cutoff = Date.now() - KEEP_DAYS * 864e5;
+    files.forEach((f) => fs.stat(path.join(UPLOAD_DIR, f), (e, st) => { if (!e && st.mtimeMs < cutoff) fs.unlink(path.join(UPLOAD_DIR, f), () => {}); }));
+  });
+}
+cleanupUploads();
+setInterval(cleanupUploads, 864e5).unref();
+function serveUpload(req, res) {
+  const m = /^\/uploads\/([a-f0-9]{32}\.(jpg|png|webp))$/.exec(req.url.split("?")[0]);
+  if (!m) return send(res, 404, "Not found", "text/plain");
+  fs.readFile(path.join(UPLOAD_DIR, m[1]), (err, data) => {
+    if (err) return send(res, 404, "Photo not found (photos are kept for 90 days)", "text/plain");
+    send(res, 200, data, m[2] === "jpg" ? "image/jpeg" : "image/" + m[2], { "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex" });
+  });
+}
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -86,7 +135,7 @@ function rateLimited(ip) {
   return list.length > 5;
 }
 
-function readBody(req, limit = 20000) {
+function readBody(req, limit = 40000) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -119,7 +168,7 @@ const NOTIFY_SMS = process.env.NOTIFY_SMS || "+17075086544";
 const SITE_URL = (process.env.SITE_URL || "https://www.trimwaterworks.com").replace(/\/$/, "");
 const timeout = (ms) => (AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 
-async function viaResend(subject, fields) {
+async function viaResend(subject, fields, photos = []) {
   const { RESEND_API_KEY, FROM_EMAIL } = process.env;
   if (!RESEND_API_KEY || !FROM_EMAIL) return false;
   const html = `<h2>${escapeHtml(subject)}</h2><table cellpadding="6">${Object.entries(fields)
@@ -136,6 +185,7 @@ async function viaResend(subject, fields) {
         subject,
         html,
         text: Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n"),
+        attachments: photos.length ? photos.map((p, i) => ({ filename: `photo-${i + 1}.${p.ext}`, content: p.buf.toString("base64") })) : undefined,
       }),
       signal: timeout(10000),
     });
@@ -188,11 +238,11 @@ async function viaTwilio(text) {
 
 // Sends the request by email (Resend first, FormSubmit as backup) and by text if Twilio is set up.
 // Returns true if at least one of them got through.
-async function notify(subject, fields) {
+async function notify(subject, fields, photos = []) {
   const lines = Object.entries(fields).map(([k, v]) => `${k}: ${v}`);
   console.log(`\n=== ${subject} ===\n${lines.join("\n")}\n`);
   const sms = viaTwilio(`${subject}\n${lines.filter((l) => !l.endsWith(": -")).join("\n")}`);
-  let emailed = await viaResend(subject, fields);
+  let emailed = await viaResend(subject, fields, photos);
   if (!emailed) emailed = await viaFormSubmit(subject, fields);
   const texted = await sms;
   console.log(`Delivery: email ${emailed ? "sent" : "NOT sent"}, text ${texted ? "sent" : "not sent"}`);
@@ -212,7 +262,7 @@ async function handleForm(req, res, kind) {
   if (rateLimited(ip)) return json(429, { ok: false, error: "Too many requests. Please call (707) 508-6544." });
   let data;
   try {
-    data = parseForm(await readBody(req), req.headers["content-type"]);
+    data = parseForm(await readBody(req, kind === "estimate" ? 14 * 1024 * 1024 : 40000), req.headers["content-type"]);
     html = !!data._html;
   } catch {
     return json(400, { ok: false, error: "Something went wrong. Please try again." });
@@ -240,7 +290,15 @@ async function handleForm(req, res, kind) {
       "Best way to reach": clean(data.contact_pref, 20) || "-",
       Details: message || "-",
     });
-    delivered = await notify(`New free estimate request from ${name}`, fields);
+    const photos = savePhotos(data.photos);
+    const tried = Array.isArray(data.photos) ? Math.min(data.photos.length, MAX_PHOTOS) : 0;
+    if (tried) {
+      fields.Photos = photos.length
+        ? photos.map((p, i) => `Photo ${i + 1}: ${p.url}`).join("\n")
+        : "The customer tried to attach photos but none could be read.";
+      if (photos.length && photos.length < tried) fields.Photos += `\n(${tried - photos.length} photo(s) could not be read)`;
+    }
+    delivered = await notify(`New free estimate request from ${name}${photos.length ? ` (${photos.length} photo${photos.length > 1 ? "s" : ""})` : ""}`, fields, photos);
   } else {
     fields.Message = message || "-";
     delivered = await notify(`New website message from ${name}`, fields);
@@ -255,6 +313,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/estimate") return handleForm(req, res, "estimate");
   if (req.method === "POST" && req.url === "/api/contact") return handleForm(req, res, "contact");
   if (req.url === "/health") return send(res, 200, "ok", "text/plain");
+  if ((req.method === "GET" || req.method === "HEAD") && req.url.startsWith("/uploads/")) return serveUpload(req, res);
   if (req.method === "GET" || req.method === "HEAD") return serveStatic(req, res);
   send(res, 405, "Method not allowed", "text/plain");
 });

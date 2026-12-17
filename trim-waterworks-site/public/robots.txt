@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+Disallow: /uploads/
+Sitemap: https://www.trimwaterworks.com/sitemap.xml

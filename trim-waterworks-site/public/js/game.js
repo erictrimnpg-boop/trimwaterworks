@@ -1,4 +1,4 @@
-// Tim's Game: Pipeline Dash, Pipe Panic, Leak Patrol. Plain JavaScript and <canvas>, no libraries.
+// Binx's Game: Pipeline Dash, Pipe Panic, Leak Patrol. Plain JavaScript and <canvas>, no libraries.
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
@@ -16,7 +16,7 @@
   const DEBUG = /[?&]debug\b/.test(location.search);
 
   function loadImg(src) { const i = new Image(); i.decoding = "async"; i.src = src; return i; }
-  const IMG = { back: loadImg("/img/tim-back.webp"), front: loadImg("/img/tim.webp") };
+  const IMG = { back: loadImg("/img/binx-back.webp"), front: loadImg("/img/binx.webp") };
 
   // ---------------- sound (synthesised, no files) ----------------
   const Sound = (() => {
@@ -63,7 +63,7 @@
     };
   })();
 
-  // ---------------- Tim's speech bubble ----------------
+  // ---------------- Binx's speech bubble ----------------
   const sayEl = $("#trim-say"), poseEl = $("#trim-pose");
   let sayTimer = 0;
   function say(text, pose) {
@@ -252,7 +252,7 @@
     const sOf = (z) => F / (F + Math.max(z, -F * 0.6));
     const yOf = (g, z) => g.hy + (g.gy - g.hy) * sOf(z);
     const xOf = (g, lane, z) => g.cx + lane * g.laneW * sOf(z);
-    const PH = (g) => g.laneW * sOf(PZ) * 1.32; // Tim's height on screen
+    const PH = (g) => g.laneW * sOf(PZ) * 1.32; // Binx's height on screen
 
     // spawning
     function row(z) {
@@ -626,7 +626,7 @@
         const z = ZMAX - (((S.scroll + i * 9) % 81)) + 6;
         if (z > -1 && z < ZMAX) { palm(g, 1, z); if (i % 2) palm(g, -1, z + 4); }
       }
-      // objects far to near, Tim in between
+      // objects far to near, Binx in between
       const list = S.objs.slice().sort((a, b) => b.z - a.z);
       let drewTim = false;
       for (const o of list) {
@@ -1092,7 +1092,7 @@
         if (j.r < 2 && i % 2 === 0) { const nx = j.x + W * 0.04; ctx.fillStyle = copperGrad(ctx, nx - pw, 0, nx + pw, 0); ctx.fillRect(nx - pw / 2, j.y, pw, rowsY[j.r + 1] - j.y); }
       });
       // a gauge on the wall for flavour
-      // Tim (front view) standing in the room
+      // Binx (front view) standing in the room
       const img = IMG.front;
       if (img.complete && img.naturalWidth) {
         const th = H * 0.42, tw = th * img.naturalWidth / img.naturalHeight, floatUp = G ? Math.max(0, G.water - 0.55) * H * 0.35 : 0;

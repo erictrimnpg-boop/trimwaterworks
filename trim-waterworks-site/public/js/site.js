@@ -35,6 +35,65 @@
     if (box) box.checked = true;
   }
 
+  // ---- photo uploads on the estimate form: shrink each photo in the browser, keep up to 6 ----
+  var MAX_PHOTOS = 6;
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement("canvas");
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve({ name: (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg", type: "image/jpeg", data: c.toDataURL("image/jpeg", 0.82) });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("unreadable")); };
+      img.src = url;
+    });
+  }
+  document.querySelectorAll(".photo-field").forEach(function (field) {
+    var input = field.querySelector(".photo-input"), list = field.querySelector(".photo-list"), drop = field.querySelector(".photo-drop");
+    var form = field.closest("form");
+    form._photos = [];
+    function render(msg) {
+      list.innerHTML = "";
+      form._photos.forEach(function (p, i) {
+        var d = document.createElement("div"); d.className = "photo-thumb";
+        var im = document.createElement("img"); im.src = p.data; im.alt = "Photo " + (i + 1);
+        var b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", "Remove photo " + (i + 1)); b.textContent = "×";
+        b.addEventListener("click", function () { form._photos.splice(i, 1); render(); });
+        d.appendChild(im); d.appendChild(b); list.appendChild(d);
+      });
+      if (form._photos.length || msg) {
+        var n = document.createElement("p"); n.className = "photo-note";
+        n.textContent = (form._photos.length ? form._photos.length + " of " + MAX_PHOTOS + " photos added. " : "") + (msg || "");
+        list.appendChild(n);
+      }
+    }
+    function add(files) {
+      var room = MAX_PHOTOS - form._photos.length, picked = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name); });
+      var skipped = Math.max(0, picked.length - room);
+      picked = picked.slice(0, Math.max(0, room));
+      if (!picked.length) { render(skipped ? "That’s the limit of " + MAX_PHOTOS + " photos." : ""); return; }
+      render("Adding photos…");
+      var failed = 0;
+      Promise.all(picked.map(function (f) { return shrink(f).catch(function () { failed++; return null; }); })).then(function (out) {
+        out.forEach(function (p) { if (p) form._photos.push(p); });
+        var msg = [];
+        if (failed) msg.push(failed + " photo" + (failed > 1 ? "s" : "") + " couldn’t be read. Try a screenshot of it, or text it to (707) 508-6544.");
+        if (skipped) msg.push("That’s the limit of " + MAX_PHOTOS + " photos.");
+        render(msg.join(" "));
+      });
+      input.value = "";
+    }
+    input.addEventListener("change", function () { add(input.files); });
+    ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("drag"); }); });
+    ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("drag"); }); });
+    drop.addEventListener("drop", function (e) { add(e.dataTransfer && e.dataTransfer.files); });
+  });
+
   // forms: send as JSON, show the result in place; without JavaScript they still post normally
   document.querySelectorAll(".js-form").forEach(function (form) {
     form.addEventListener("submit", function (e) {
@@ -43,9 +102,11 @@
       var submit = form.querySelector('[type="submit"]');
       var data = {};
       new FormData(form).forEach(function (value, key) {
+        if (typeof value !== "string") return;
         if (key === "services") (data.services = data.services || []).push(value);
         else data[key] = value;
       });
+      if (form._photos && form._photos.length) data.photos = form._photos;
       if (!String(data.name || "").trim()) {
         status.className = "form-status err";
         status.textContent = "Please add your name.";
@@ -60,7 +121,7 @@
       }
       submit.disabled = true;
       status.className = "form-status";
-      status.textContent = "Sending…";
+      status.textContent = data.photos ? "Sending your request and " + data.photos.length + " photo" + (data.photos.length > 1 ? "s" : "") + "…" : "Sending…";
       fetch(form.dataset.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -74,6 +135,7 @@
         .then(function (res) {
           if (res.ok) {
             form.reset();
+            if (form._photos) { form._photos.length = 0; var pl = form.querySelector(".photo-list"); if (pl) pl.innerHTML = ""; }
             status.className = "form-status ok";
             status.textContent = "Thanks! Your request is in. Eric will get back to you soon.";
           } else {

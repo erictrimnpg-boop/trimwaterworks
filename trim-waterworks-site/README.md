@@ -4,7 +4,7 @@ Pool Service & Maintenance · Plumbing · Power Washing — Sonoma & Marin Count
 (707) 508-6544 · info@trimwaterworks.com
 
 Plain HTML/CSS/JS served by a tiny Node server (`server.js`, no dependencies, Node 18+).
-Pages: Home, About, Services, Free Estimate, Contact, Tim's Game (Pipeline Dash, Pipe Panic, Leak Patrol).
+Pages: Home, About, Services, Free Estimate, Contact, Binx's Game (Pipeline Dash, Pipe Panic, Leak Patrol).
 
 ## Run it on your computer (optional)
     npm start        # then open http://localhost:3000
@@ -47,6 +47,16 @@ trimwaterworks.com, add the DNS records Resend shows you in GoDaddy, then set
 
 If nothing can be delivered, the visitor sees a message asking them to call or text
 (707) 508-6544 instead, so no request is lost silently.
+
+## Estimate photos
+Customers can add up to 6 photos on the Free Estimate form (resized on their phone first).
+Each request email lists a private link to every photo; with Resend they are also attached.
+Photos are deleted after 90 days.
+
+**Keep photos through redeploys:** Railway wipes the server's files on every redeploy. In Railway,
+open your service → **Settings → Volumes → Add Volume**, mount path `/data`, then add the variable
+`UPLOAD_DIR` = `/data`. Without a volume, photo links stop working after your next update
+(the rest of the email is unaffected).
 
 ## Fonts
 Barlow and Barlow Condensed (SIL Open Font License), self-hosted in `public/fonts`.
