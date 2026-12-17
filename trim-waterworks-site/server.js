@@ -84,6 +84,7 @@ const TYPES = {
   ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
 };
@@ -112,6 +113,12 @@ function send(res, status, body, type, extra = {}) {
 function serveStatic(req, res) {
   const file = resolveFile(req.url);
   if (!file) return send(res, 400, "Bad request", "text/plain");
+  fs.stat(file, (se, stat) => {
+    const lastMod = se ? null : stat.mtime.toUTCString();
+    if (lastMod && req.headers["if-modified-since"] === lastMod) {
+      res.writeHead(304, { ...SECURITY_HEADERS, "Last-Modified": lastMod });
+      return res.end();
+    }
   fs.readFile(file, (err, data) => {
     if (err) {
       const notFound = path.join(PUBLIC_DIR, "404.html");
@@ -120,8 +127,10 @@ function serveStatic(req, res) {
       );
     }
     const ext = path.extname(file).toLowerCase();
-    const cache = ext === ".html" ? "no-cache" : "public, max-age=604800";
-    send(res, 200, data, TYPES[ext] || "application/octet-stream", { "Cache-Control": cache });
+    // HTML always rechecks; fonts keep a week; images, CSS and JS recheck after an hour so updates show up quickly
+    const cache = ext === ".html" ? "no-cache" : ext === ".woff2" ? "public, max-age=604800" : "public, max-age=3600, must-revalidate";
+    send(res, 200, data, TYPES[ext] || "application/octet-stream", { "Cache-Control": cache, ...(lastMod ? { "Last-Modified": lastMod } : {}) });
+  });
   });
 }
 
