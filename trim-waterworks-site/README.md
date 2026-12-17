@@ -58,5 +58,10 @@ open your service → **Settings → Volumes → Add Volume**, mount path `/data
 `UPLOAD_DIR` = `/data`. Without a volume, photo links stop working after your next update
 (the rest of the email is unaffected).
 
+## Game discount codes
+Scores in Binx's Game unlock BINX3 (3%), BINX5 (5%) or BINX10 (10%). Targets:
+Pipeline Dash 750 / 1,500 / 3,000 points · Pipe Panic 3 / 6 / 10 levels cleared · Leak Patrol 300 / 600 / 1,200 points.
+Codes are entered on the estimate form and show up in the request email. Change targets in `public/js/game.js` (TIERS).
+
 ## Fonts
 Barlow and Barlow Condensed (SIL Open Font License), self-hosted in `public/fonts`.

@@ -14,7 +14,7 @@
 <script>document.documentElement.classList.add("js")</script>
 <link rel="preload" href="/fonts/barlow-condensed-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/styles.css?v=7">
+<link rel="stylesheet" href="/css/styles.css?v=8">
 </head>
 <body class="page-estimate">
 <a class="skip" href="#main">Skip to content</a>
@@ -22,11 +22,11 @@
 <header class="site-header"><div class="wrap">
 <a class="brand" href="/"><img src="/img/logo-header.webp" alt="Trim Waterworks" width="600" height="430"></a>
 <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0b3728" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-<nav class="nav" id="site-nav" aria-label="Main"><a href="/">Home</a><a href="/about">About</a><a href="/services">Services</a><a href="/game">Binx’s Game</a><a href="/contact">Contact</a><a class="btn btn-primary" href="/estimate">Free estimate</a></nav>
+<nav class="nav" id="site-nav" aria-label="Main"><a href="/">Home</a><a href="/about">About</a><a href="/services">Services</a><a href="/work">Our Work</a><a href="/game">Binx’s Game</a><a href="/contact">Contact</a><a class="btn btn-primary" href="/estimate">Free estimate</a></nav>
 </div></header>
 <main id="main">
 
-<section class="page-hero"><div class="wrap"><div><p class="kicker">Free estimates</p><h1>Get a free estimate</h1><p class="lead" style="margin-top:14px">Tell us a little about the job and add a few photos. We’ll get back to you with a price. Prefer to talk? Call <a href="tel:+17075086544">(707) 508-6544</a>.</p></div><div class="art"><img src="/img/pose-clipboard.webp" alt="Binx with a clipboard" width="382" height="550"></div></div></section>
+<section class="page-hero"><div class="bubbles soft" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="wrap"><div><p class="kicker">Free estimates</p><h1>Get a free estimate</h1><p class="lead" style="margin-top:14px">Tell us a little about the job and add a few photos. We’ll get back to you with a price. Prefer to talk? Call <a href="tel:+17075086544">(707) 508-6544</a>.</p></div><div class="art"><img src="/img/pose-clipboard.webp" alt="Binx with a clipboard" width="382" height="550"></div></div></section>
 <section><div class="wrap">
 <form class="form js-form" action="/api/estimate" method="post" data-endpoint="/api/estimate" novalidate>
 <div class="row"><div class="field"><label for="name">Name *</label><input id="name" name="name" autocomplete="name" required></div>
@@ -44,6 +44,7 @@
 <label class="choice"><input type="radio" name="contact_pref" value="Call" checked> Call</label>
 <label class="choice"><input type="radio" name="contact_pref" value="Text"> Text</label>
 <label class="choice"><input type="radio" name="contact_pref" value="Email"> Email</label></div></fieldset>
+<div class="field promo-field"><label for="promo">Game discount code <span class="opt">(optional)</span></label><input id="promo" name="promo" autocomplete="off" placeholder="e.g. BINX5" maxlength="12"><small>Won a code in <a href="/game">Binx’s Game</a>? Enter it here and Eric will confirm it with your estimate.</small></div>
 <div class="field"><label for="message">Tell us about the job</label><textarea id="message" name="message" placeholder="What’s going on, and anything we should know (gate code, dogs, best times)."></textarea></div>
 <div class="field photo-field">
 <label for="photos">Add photos of the job <span class="tag">Really helpful</span></label>
@@ -60,11 +61,11 @@
 </main>
 <footer class="site-footer"><div class="inner"><div class="wrap">
 <div class="foot-brand"><img src="/img/badge.webp" alt="" width="64" height="64">Trim Waterworks</div>
-<div class="foot-links"><a href="/about">About</a><a href="/services">Services</a><a href="/estimate">Free estimate</a><a href="/game">Binx’s Game</a><a href="/contact">Contact</a></div>
+<div class="foot-links"><a href="/about">About</a><a href="/services">Services</a><a href="/work">Our Work</a><a href="/estimate">Free estimate</a><a href="/game">Binx’s Game</a><a href="/contact">Contact</a></div>
 <p><a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a><br>Sonoma &amp; Marin Counties · © <span data-year></span> Trim Waterworks</p>
 </div></div></footer>
 <div class="callbar"><a class="btn btn-primary" href="tel:+17075086544">Call</a><a class="btn btn-outline" href="sms:+17075086544">Text</a><a class="btn btn-teal" href="/estimate">Estimate</a></div>
-<script src="/js/site.js?v=7" defer></script>
+<script src="/js/site.js?v=8" defer></script>
 
 </body>
 </html>

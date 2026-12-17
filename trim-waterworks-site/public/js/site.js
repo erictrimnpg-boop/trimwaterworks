@@ -27,6 +27,50 @@
     el.textContent = new Date().getFullYear();
   });
 
+  // ---- portfolio: filters + lightbox ----
+  var filters = document.querySelectorAll(".work-filters .chip-btn");
+  filters.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var f = b.dataset.filter;
+      filters.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      document.querySelectorAll(".work-grid .work-tile").forEach(function (t) { t.hidden = !(f === "all" || t.dataset.cat === f); });
+    });
+  });
+  var lb = document.getElementById("lightbox");
+  if (lb) {
+    var lbImg = lb.querySelector("img"), lbT = lb.querySelector("figcaption b"), lbD = lb.querySelector("figcaption span"), idx = 0, lastFocus = null;
+    var visible = function () { return Array.prototype.filter.call(document.querySelectorAll(".work-open"), function (b) { return !b.closest(".work-tile").hidden; }); };
+    var show = function (i) {
+      var list = visible(); if (!list.length) return;
+      idx = (i + list.length) % list.length; var b = list[idx];
+      lbImg.src = b.dataset.full; lbImg.alt = b.dataset.title; lbT.textContent = b.dataset.title; lbD.textContent = b.dataset.desc;
+    };
+    var close = function () { lb.hidden = true; document.body.style.overflow = ""; if (lastFocus) lastFocus.focus(); };
+    document.querySelectorAll(".work-open").forEach(function (b) {
+      b.addEventListener("click", function () { lastFocus = b; show(visible().indexOf(b)); lb.hidden = false; document.body.style.overflow = "hidden"; lb.querySelector(".lb-close").focus(); });
+    });
+    lb.querySelector(".lb-close").addEventListener("click", close);
+    lb.querySelector(".lb-prev").addEventListener("click", function () { show(idx - 1); });
+    lb.querySelector(".lb-next").addEventListener("click", function () { show(idx + 1); });
+    lb.addEventListener("click", function (e) { if (e.target === lb) close(); });
+    document.addEventListener("keydown", function (e) {
+      if (lb.hidden) return;
+      if (e.key === "Escape") close(); else if (e.key === "ArrowLeft") show(idx - 1); else if (e.key === "ArrowRight") show(idx + 1);
+    });
+    var tx = 0;
+    lb.addEventListener("touchstart", function (e) { tx = e.touches[0].clientX; }, { passive: true });
+    lb.addEventListener("touchend", function (e) { var dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 40) show(idx + (dx < 0 ? 1 : -1)); });
+  }
+
+  // ---- game discount code: fill from ?promo= or a code won earlier on this device ----
+  var promo = document.getElementById("promo");
+  if (promo) {
+    var qp = new URLSearchParams(location.search).get("promo"), won = 0;
+    try { won = JSON.parse(localStorage.getItem("tw_discount") || "0"); } catch (e) {}
+    var code = (qp || (won ? "BINX" + won : "")).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    if (code) promo.value = code;
+  }
+
   // preselect a service from ?service=pool on the estimate page
   var params = new URLSearchParams(location.search);
   var pre = params.get("service");

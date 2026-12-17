@@ -297,6 +297,12 @@ async function handleForm(req, res, kind) {
       City: clean(data.city, 80) || "-",
       Services: services.join(", ") || clean(data.service, 60) || "-",
       "Best way to reach": clean(data.contact_pref, 20) || "-",
+      "Game discount": (() => {
+        const code = clean(data.promo, 12).toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (!code) return "-";
+        const pct = { BINX3: 3, BINX5: 5, BINX10: 10 }[code];
+        return pct ? `${code} (${pct}% off, won in Binx's Game)` : `${code} (not a recognized code)`;
+      })(),
       Details: message || "-",
     });
     const photos = savePhotos(data.photos);

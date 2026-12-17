@@ -16,7 +16,9 @@
   const DEBUG = /[?&]debug\b/.test(location.search);
 
   function loadImg(src) { const i = new Image(); i.decoding = "async"; i.src = src; return i; }
-  const IMG = { back: loadImg("/img/binx-back.webp"), front: loadImg("/img/binx.webp") };
+  const IMG = { back: loadImg("/img/binx-back.webp"), front: loadImg("/img/binx.webp"),
+    body: loadImg("/img/run/body.webp"), legL: loadImg("/img/run/legL.webp"), legR: loadImg("/img/run/legR.webp"), tail: loadImg("/img/run/tail.webp") };
+  const ready = (i) => i.complete && i.naturalWidth > 0;
 
   // ---------------- sound (synthesised, no files) ----------------
   const Sound = (() => {
@@ -72,6 +74,30 @@
     if (pose && poseEl) poseEl.src = "/img/pose-" + pose + ".webp";
     clearTimeout(sayTimer);
   }
+  // ---------------- discount rewards ----------------
+  // Pipeline Dash and Leak Patrol go by score; Pipe Panic by levels cleared.
+  const TIERS = { dash: [[750, 3], [1500, 5], [3000, 10]], pipes: [[3, 3], [6, 5], [10, 10]], leaks: [[300, 3], [600, 5], [1200, 10]] };
+  const UNIT = { dash: "points", pipes: "levels cleared", leaks: "points" };
+  const pctFor = (game, v) => TIERS[game].reduce((p, [t, pct]) => (v >= t ? pct : p), 0);
+  function showReward() {
+    const box = $("#reward-box"); if (!box) return;
+    const pct = store.get("tw_discount", 0);
+    box.innerHTML = pct
+      ? `<p class="kicker" style="margin:0 0 4px">Your reward</p><strong>${pct}% off</strong><span>Code <b>BINX${pct}</b></span><a class="btn btn-teal" href="/estimate?promo=BINX${pct}">Use it on an estimate</a>`
+      : `<p class="kicker" style="margin:0 0 4px">Play for a discount</p><strong>Up to 10% off</strong><span>Hit a target score in any game to unlock a code.</span>`;
+  }
+  function reward(game, v) {
+    const pct = pctFor(game, v), had = store.get("tw_discount", 0);
+    if (pct > had) store.set("tw_discount", pct);
+    showReward();
+    const next = TIERS[game].find(([t]) => v < t);
+    const nextTxt = next ? `Next: ${next[0].toLocaleString()} ${UNIT[game]} for ${next[1]}% off.` : "That’s the top reward!";
+    if (!pct) return `<span class="reward">${next[0].toLocaleString()} ${UNIT[game]} unlocks ${next[1]}% off. Keep going!</span>`;
+    const best = Math.max(pct, had);
+    return `<span class="reward"><b>${pct > had ? "Unlocked: " : ""}${best}% off</b> · code BINX${best}<br><a href="/estimate?promo=BINX${best}">Use it on a free estimate</a> · ${nextTxt}</span>`;
+  }
+  showReward();
+
   function setBest(id, v) { const el = $("#best-" + id); if (el) el.textContent = v ? v.toLocaleString() : "–"; }
 
   // ---------------- canvas stage (sharp on retina, follows its box) ----------------
@@ -251,7 +277,11 @@
     };
     const sOf = (z) => F / (F + Math.max(z, -F * 0.6));
     const yOf = (g, z) => g.hy + (g.gy - g.hy) * sOf(z);
-    const xOf = (g, lane, z) => g.cx + lane * g.laneW * sOf(z);
+    // the path winds left and right: CUR is the bend (-1..1) at a distance along the run
+    const CUR = (w) => { const r = clamp((w - 90) / 140, 0, 1); return r * clamp(1.45 * Math.sin(w / 75 + 0.7 * Math.sin(w / 33)), -1, 1); };
+    const ox = (g, z) => { const t = 1 - sOf(z); return CUR(S.scroll + Math.max(z, 0) * 0.7) * t * t * g.W * 0.8; };
+    const cxz = (g, z) => g.cx + ox(g, z);
+    const xOf = (g, lane, z) => cxz(g, z) + lane * g.laneW * sOf(z);
     const PH = (g) => g.laneW * sOf(PZ) * 1.32; // Binx's height on screen
 
     // spawning
@@ -358,7 +388,7 @@
       const sc = score(), nb = sc > best;
       if (nb) { best = sc; store.set("tw_dash_best", best); setBest("dash", best); }
       say(nb ? "New record! Fish tacos on me. (I have none.)" : "Soaked! Shake it off and go again.", nb ? "shaka" : "wave");
-      setTimeout(() => ov.show("Soaked!", `${sc.toLocaleString()} points<small>${Math.floor(S.dist)} m run · ${S.copper} copper · ${S.pvc} PVC${S.gold ? " · " + S.gold + " golden" : ""}</small>${nb ? '<span class="new">New best!</span>' : `<small>Best: ${best.toLocaleString()}</small>`}`, "Run again"), 700);
+      setTimeout(() => ov.show("Soaked!", `${sc.toLocaleString()} points<small>${Math.floor(S.dist)} m run · ${S.copper} copper · ${S.pvc} PVC${S.gold ? " · " + S.gold + " golden" : ""}</small>${nb ? '<span class="new">New best!</span>' : `<small>Best: ${best.toLocaleString()}</small>`}${reward("dash", sc)}`, "Run again"), 700);
     }
 
     function update(dt) {
@@ -366,6 +396,8 @@
       S.speed = Math.min(34, S.speed + dt * 0.22);
       const dz = S.speed * dt;
       S.dist += dz * 0.6; S.scroll += dz;
+      S.bg = (S.bg || 0) + CUR(S.scroll + 20) * dz * 1.6;
+      S.phase = (S.phase || 0) + dt * (8 + S.speed * 0.3);
       S.x = lerp(S.x, S.lane, 1 - Math.pow(0.0005, dt));
       if (S.y > 0 || S.vy > 0) { S.vy -= 9.5 * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y === 0) S.vy = 0; }
       S.slide = Math.max(0, S.slide - dt); S.inv = Math.max(0, S.inv - dt); S.shield = Math.max(0, S.shield - dt);
@@ -414,7 +446,7 @@
       sky.addColorStop(0, "#5ec2dc"); sky.addColorStop(0.6, "#a7e1ea"); sky.addColorStop(1, "#ffe3b8");
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hy + 2);
       // sun
-      const sx = W * 0.72 - S.x * 8, sy = hy * 0.42;
+      const sx = ((W * 0.72 - S.x * 8 - (S.bg || 0) * 0.25) % (W * 1.4) + W * 1.4) % (W * 1.4) - W * 0.2, sy = hy * 0.42;
       const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, hy * 0.5);
       sg.addColorStop(0, "rgba(255,250,220,1)"); sg.addColorStop(0.18, "rgba(255,236,170,.95)"); sg.addColorStop(1, "rgba(255,236,170,0)");
       ctx.fillStyle = sg; ctx.fillRect(0, 0, W, hy);
@@ -427,7 +459,7 @@
       // hills (Sonoma)
       const hill = (col, amp, off, par) => {
         ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, hy);
-        for (let x = 0; x <= W; x += 12) ctx.lineTo(x, hy - amp * (0.55 + 0.45 * Math.sin((x - S.x * par) / W * 6.3 + off) * Math.sin((x / W) * 2.1 + off * 2)));
+        for (let x = 0; x <= W; x += 12) ctx.lineTo(x, hy - amp * (0.55 + 0.45 * Math.sin((x - S.x * par + (S.bg || 0) * par / 30) / W * 6.3 + off) * Math.sin(((x + (S.bg || 0) * par / 30) / W) * 2.1 + off * 2)));
         ctx.lineTo(W, hy); ctx.fill();
       };
       hill("#8fbf8a", hy * 0.2, 1, 12); hill("#5f9b63", hy * 0.13, 2.4, 24);
@@ -437,61 +469,52 @@
     }
 
     function drawGround(g) {
-      const { W, H, hy, cx, laneW } = g;
-      // lawn base
+      const { W, H, hy, laneW } = g;
       const lawn = ctx.createLinearGradient(0, hy, 0, H);
       lawn.addColorStop(0, "#6aa95f"); lawn.addColorStop(1, "#2f7a3d");
       ctx.fillStyle = lawn; ctx.fillRect(0, hy, W, H - hy);
-      // pool on the left
-      const step = 1, zN = -2;
-      for (let z = ZMAX; z > zN; z -= step) {
-        const z2 = z - step, y1 = yOf(g, z), y2 = yOf(g, z2), s1 = sOf(z), s2 = sOf(z2);
-        const e1 = cx - laneW * 1.5 * s1, e2 = cx - laneW * 1.5 * s2;
-        const p1 = cx - laneW * 1.62 * s1, p2 = cx - laneW * 1.62 * s2;
-        const pool1 = cx - laneW * 4.2 * s1, pool2 = cx - laneW * 4.2 * s2;
-        // water
-        ctx.fillStyle = ((Math.floor((z + S.scroll) / 3)) % 2) ? "#2bb8d0" : "#33c2d8";
-        ctx.beginPath(); ctx.moveTo(pool1, y1); ctx.lineTo(p1, y1); ctx.lineTo(p2, y2); ctx.lineTo(pool2, y2); ctx.fill();
-        // coping
+      const quad = (xa, xb, y1, xc, xd, y2) => { ctx.beginPath(); ctx.moveTo(xa, y1); ctx.lineTo(xb, y1); ctx.lineTo(xd, y2); ctx.lineTo(xc, y2); ctx.fill(); };
+      for (let z = ZMAX; z > -2; z -= 1) {
+        const z2 = z - 1, y1 = yOf(g, z), y2 = yOf(g, z2), s1 = sOf(z), s2 = sOf(z2), c1 = cxz(g, z), c2 = cxz(g, z2);
+        // lawn stripes for a sense of speed
+        ctx.fillStyle = Math.floor((z + S.scroll) / 3) % 2 ? "rgba(255,255,255,.05)" : "rgba(0,0,0,.04)";
+        ctx.fillRect(0, y1, W, y2 - y1 + 1);
+        // pool on the left: water, then tile coping
+        ctx.fillStyle = Math.floor((z + S.scroll) / 3) % 2 ? "#2bb8d0" : "#33c2d8";
+        quad(c1 - laneW * 4.4 * s1, c1 - laneW * 1.62 * s1, y1, c2 - laneW * 4.4 * s2, c2 - laneW * 1.62 * s2, y2);
         ctx.fillStyle = "#f3ead8";
-        ctx.beginPath(); ctx.moveTo(p1, y1); ctx.lineTo(e1, y1); ctx.lineTo(e2, y2); ctx.lineTo(p2, y2); ctx.fill();
-        // road pavers
-        const band = Math.floor((z + S.scroll) / 2) % 2;
-        ctx.fillStyle = band ? "#eadfc9" : "#ddcdb0";
-        const r1 = cx + laneW * 1.5 * s1, r2 = cx + laneW * 1.5 * s2;
-        ctx.beginPath(); ctx.moveTo(e1, y1); ctx.lineTo(r1, y1); ctx.lineTo(r2, y2); ctx.lineTo(e2, y2); ctx.fill();
-      }
-      // shimmer on pool
-      ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.5;
-      for (let i = 0; i < 9; i++) {
-        const z = ((i * 8.3 - S.scroll * 0.6) % ZMAX + ZMAX) % ZMAX, y = yOf(g, z), s = sOf(z);
-        const x = cx - laneW * (2.2 + (i % 3) * 0.6) * s;
-        ctx.beginPath(); ctx.moveTo(x - 30 * s, y); ctx.quadraticCurveTo(x, y - 6 * s, x + 30 * s, y); ctx.stroke();
-      }
-      // lane grout lines
-      ctx.strokeStyle = "rgba(150,125,90,.35)"; ctx.lineWidth = 2;
-      [-0.5, 0.5].forEach((l) => { ctx.beginPath(); ctx.moveTo(cx + l * laneW * sOf(ZMAX), yOf(g, ZMAX)); ctx.lineTo(cx + l * laneW * sOf(-2), yOf(g, -2)); ctx.stroke(); });
-      // copper pipelines along both edges
-      [-1.5, 1.5].forEach((edge) => {
-        for (let z = ZMAX; z > -2; z -= 1) {
-          const z2 = z - 1, s1 = sOf(z), s2 = sOf(z2), y1 = yOf(g, z), y2 = yOf(g, z2);
+        quad(c1 - laneW * 1.62 * s1, c1 - laneW * 1.5 * s1, y1, c2 - laneW * 1.62 * s2, c2 - laneW * 1.5 * s2, y2);
+        // path pavers
+        ctx.fillStyle = Math.floor((z + S.scroll) / 2) % 2 ? "#eadfc9" : "#ddcdb0";
+        quad(c1 - laneW * 1.5 * s1, c1 + laneW * 1.5 * s1, y1, c2 - laneW * 1.5 * s2, c2 + laneW * 1.5 * s2, y2);
+        // lane grout
+        ctx.fillStyle = "rgba(150,125,90,.3)";
+        [-0.5, 0.5].forEach((l) => quad(c1 + (l * laneW - 1) * s1, c1 + (l * laneW + 1) * s1, y1, c2 + (l * laneW - 1) * s2, c2 + (l * laneW + 1) * s2, y2));
+        // copper pipelines along both edges
+        [-1.5, 1.5].forEach((edge) => {
           const w1 = laneW * 0.07 * s1, w2 = laneW * 0.07 * s2;
-          const x1 = cx + edge * laneW * s1 + Math.sign(edge) * w1, x2 = cx + edge * laneW * s2 + Math.sign(edge) * w2;
+          const x1 = c1 + edge * laneW * s1 + Math.sign(edge) * w1, x2 = c2 + edge * laneW * s2 + Math.sign(edge) * w2;
           const ring = Math.floor(z + S.scroll) % 6 === 0;
           ctx.fillStyle = ring ? "#7a3b12" : "#c8743a";
           ctx.beginPath(); ctx.moveTo(x1 - w1, y1 - w1 * 2.6); ctx.lineTo(x1 + w1, y1 - w1 * 0.6); ctx.lineTo(x2 + w2, y2 - w2 * 0.6); ctx.lineTo(x2 - w2, y2 - w2 * 2.6); ctx.fill();
           ctx.fillStyle = ring ? "#a65a26" : "rgba(255,214,170,.9)";
           ctx.beginPath(); ctx.moveTo(x1 - w1 * 0.5, y1 - w1 * 2.2); ctx.lineTo(x1 + w1 * 0.1, y1 - w1 * 2.2); ctx.lineTo(x2 + w2 * 0.1, y2 - w2 * 2.2); ctx.lineTo(x2 - w2 * 0.5, y2 - w2 * 2.2); ctx.fill();
-        }
-      });
-      // horizon haze
+        });
+      }
+      // shimmer on the pool
+      ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 10; i++) {
+        const z = ((i * 7.7 - S.scroll * 0.6) % ZMAX + ZMAX) % ZMAX, y = yOf(g, z), s = sOf(z);
+        const x = cxz(g, z) - laneW * (2.2 + (i % 3) * 0.6) * s;
+        ctx.beginPath(); ctx.moveTo(x - 30 * s, y); ctx.quadraticCurveTo(x, y - 6 * s, x + 30 * s, y); ctx.stroke();
+      }
       const hz = ctx.createLinearGradient(0, hy, 0, hy + (H - hy) * 0.18);
       hz.addColorStop(0, "rgba(255,227,184,.85)"); hz.addColorStop(1, "rgba(255,227,184,0)");
       ctx.fillStyle = hz; ctx.fillRect(0, hy, W, (H - hy) * 0.18);
     }
 
     function palm(g, side, z) {
-      const s = sOf(z), x = g.cx + side * g.laneW * (side > 0 ? 2.1 : 4.5) * s, y = yOf(g, z), h = g.laneW * 2.2 * s;
+      const s = sOf(z), x = cxz(g, z) + side * g.laneW * (side > 0 ? 2.1 : 4.6) * s, y = yOf(g, z), h = g.laneW * 2.2 * s;
       ctx.strokeStyle = "#8a6a45"; ctx.lineWidth = Math.max(1, 10 * s); ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + side * h * 0.15, y - h * 0.5, x + side * h * 0.05, y - h); ctx.stroke();
       ctx.strokeStyle = "#2f7d3f"; ctx.lineWidth = Math.max(1, 7 * s);
@@ -561,16 +584,16 @@
     }
 
     function drawTim(g) {
-      const img = IMG.back, s = sOf(PZ), ph = PH(g), y0 = yOf(g, PZ), x = xOf(g, S.x, PZ);
-      const sliding = S.slide > 0 && S.y === 0;
-      // shadow
+      const ph = PH(g), y0 = yOf(g, PZ), x = xOf(g, S.x, PZ);
+      const sliding = S.slide > 0 && S.y === 0, air = S.y > 0, ph2 = S.phase || 0;
       const sh = clamp(1 - S.y * 0.6, 0.35, 1);
       ctx.fillStyle = `rgba(0,0,0,${0.22 * sh})`; ctx.beginPath(); ctx.ellipse(x, y0, ph * 0.26 * sh, ph * 0.06 * sh, 0, 0, 7); ctx.fill();
       if (S.inv > 0 && Math.floor(S.inv * 12) % 2 === 0) return;
-      const bob = S.y === 0 && !sliding ? Math.abs(Math.sin(S.t * (9 + S.speed * 0.25))) * ph * 0.045 : 0;
-      const lean = (S.lane - S.x) * 0.35 + (S.y === 0 && !sliding ? Math.sin(S.t * (9 + S.speed * 0.25)) * 0.05 : 0);
-      const scY = sliding ? 0.5 : 1 + (S.vy > 0 ? 0.05 : 0), scX = sliding ? 1.15 : 1;
-      const w = ph * (img.naturalWidth / img.naturalHeight || 0.55), h = ph;
+      const stride = Math.sin(ph2);
+      const bob = !air && !sliding ? Math.abs(Math.cos(ph2)) * ph * 0.035 : 0;
+      const lean = (S.lane - S.x) * 0.38 + CUR(S.scroll + 10) * 0.12 + (!air && !sliding ? stride * 0.035 : 0);
+      const scY = sliding ? 0.5 : 1 + (S.vy > 0 ? 0.04 : 0), scX = sliding ? 1.15 : 1;
+      const base = IMG.body, w = ph * ((base.naturalWidth || 397) / (base.naturalHeight || 716)), h = ph;
       const feet = y0 - S.y * ph - bob;
       ctx.save(); ctx.translate(x, feet); ctx.rotate(lean); ctx.scale(scX, scY);
       if (S.shield > 0) {
@@ -578,8 +601,17 @@
         gl.addColorStop(0, "rgba(255,230,120,.0)"); gl.addColorStop(0.7, `rgba(255,220,90,${0.35 + Math.sin(S.t * 10) * 0.15})`); gl.addColorStop(1, "rgba(255,220,90,0)");
         ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, -h * 0.5, h * 0.7, 0, 7); ctx.fill();
       }
-      if (img.complete && img.naturalWidth) ctx.drawImage(img, -w / 2, -h, w, h);
-      else { ctx.fillStyle = "#0b3728"; rrect(ctx, -w / 2, -h, w, h, 12); ctx.fill(); }
+      if ([IMG.body, IMG.legL, IMG.legR, IMG.tail].every(ready)) {
+        // legs step in turn (tucked up in the air), body rides on top, tail swings
+        const lift = air ? h * 0.06 : 0;
+        const lL = air ? lift : sliding ? 0 : Math.max(0, stride) * h * 0.075;
+        const lR = air ? lift * 0.7 : sliding ? 0 : Math.max(0, -stride) * h * 0.075;
+        ctx.drawImage(IMG.legL, -w / 2, -h - lL, w, h);
+        ctx.drawImage(IMG.legR, -w / 2, -h - lR, w, h);
+        ctx.drawImage(IMG.body, -w / 2, -h - (air ? h * 0.02 : 0), w, h);
+        const swing = air ? -0.25 : sliding ? 0.05 : Math.sin(ph2 + 0.6) * 0.16;
+        ctx.save(); ctx.translate(w * 0.01, -h * 0.41); ctx.rotate(swing); ctx.drawImage(IMG.tail, -w / 2 - w * 0.01, -h * 0.59, w, h); ctx.restore();
+      } else if (ready(IMG.back)) ctx.drawImage(IMG.back, -w / 2, -h, w, h);
       ctx.restore();
     }
 
@@ -788,7 +820,7 @@
         for (let i = 0; i < 60; i++) parts.push({ x: rand(0, g.W), y: -10, vx: rand(-60, 60), vy: rand(50, 220), r: rand(3, 6), c: pick(["#11a6ab", "#ffc99b", "#ffd84a", "#ffffff", "#0b3728"]), life: rand(1.2, 2.2), max: 2.2, g: 160 });
         say(pick(["Pool’s filling! Cannonball time!", "That’s a Head of Splash Quality approved job.", "Smooth flow. Eric would be proud."]), "shaka");
         level++; store.set("tw_pp_level", level);
-        setTimeout(() => ov.show("Pool filled!", `${"★".repeat(stars)}${"☆".repeat(3 - stars)}<small>+${total} points · ${L.moves} turns · ${Math.ceil(L.timeLeft)}s left</small><small>Total: ${run.toLocaleString()}${nb ? " · new best!" : ""}</small>`, `Level ${level}`), 1300);
+        setTimeout(() => ov.show("Pool filled!", `${"★".repeat(stars)}${"☆".repeat(3 - stars)}<small>+${total} points · ${L.moves} turns · ${Math.ceil(L.timeLeft)}s left</small><small>Total: ${run.toLocaleString()}${nb ? " · new best!" : ""}</small>${reward("pipes", level - 1)}`, `Level ${level}`), 1300);
       } else {
         L.state = "leak"; L.leaks++; Sound.splash();
         const last = res.chain[res.chain.length - 1];
@@ -1032,7 +1064,7 @@
       running = false; G.over = true; Sound.lose();
       const nb = G.score > best; if (nb) { best = G.score; store.set("tw_lp_best", best); setBest("leaks", best); }
       say(nb ? "New record! The basement’s a pool now, but still." : "Glub glub… I’m an otter, I’ll be fine. Try again!", nb ? "shaka" : "arms");
-      setTimeout(() => ov.show("Flooded!", `${G.score.toLocaleString()} points<small>${G.fixed} leaks fixed in ${Math.floor(G.t)}s</small>${nb ? '<span class="new">New best!</span>' : `<small>Best: ${best.toLocaleString()}</small>`}`, "Patrol again"), 600);
+      setTimeout(() => ov.show("Flooded!", `${G.score.toLocaleString()} points<small>${G.fixed} leaks fixed in ${Math.floor(G.t)}s</small>${nb ? '<span class="new">New best!</span>' : `<small>Best: ${best.toLocaleString()}</small>`}${reward("leaks", G.score)}`, "Patrol again"), 600);
     }
 
     function update(dt) {
