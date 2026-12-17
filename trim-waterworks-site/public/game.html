@@ -3,60 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trimothy’s Game | Trim Waterworks</title>
-<meta name="description" content="Help Trimothy the otter fix pipes and patch leaks. A free game from Trim Waterworks.">
-<meta property="og:title" content="Trimothy’s Game | Trim Waterworks">
-<meta property="og:description" content="Help Trimothy the otter fix pipes and patch leaks. A free game from Trim Waterworks.">
+<title>Tim’s Game | Trim Waterworks</title>
+<meta name="description" content="Run, plumb and patch with Tim the otter. Three free games from Trim Waterworks: Pipeline Dash, Pipe Panic and Leak Patrol.">
+<meta property="og:title" content="Tim’s Game | Trim Waterworks">
+<meta property="og:description" content="Run, plumb and patch with Tim the otter. Three free games from Trim Waterworks: Pipeline Dash, Pipe Panic and Leak Patrol.">
 <meta property="og:image" content="/img/og-image.jpg">
 <meta name="theme-color" content="#0b3728">
 <link rel="icon" href="/img/favicon.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/css/styles.css">
+<script>document.documentElement.classList.add("js")</script>
+<link rel="preload" href="/fonts/barlow-condensed-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/styles.css?v=5">
 </head>
-<body>
+<body class="page-game">
 <a class="skip" href="#main">Skip to content</a>
-<div class="topbar"><div class="wrap"><span>Serving Sonoma &amp; Marin Counties</span><span><a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a></span></div></div>
+<div class="topbar"><div class="wrap"><span>Serving Sonoma &amp; Marin Counties</span><span><a href="tel:+17075086544">Call (707) 508-6544</a> · <a href="sms:+17075086544">Text</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a></span></div></div>
 <header class="site-header"><div class="wrap">
-<a class="brand" href="/"><img src="/img/logo.webp" alt="Trim Waterworks" width="420" height="300"></a>
+<a class="brand" href="/"><img src="/img/logo-header.webp" alt="Trim Waterworks" width="600" height="430"></a>
 <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0b3728" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-<nav class="nav" id="site-nav" aria-label="Main"><a href="/">Home</a><a href="/about">About</a><a href="/services">Services</a><a href="/game" aria-current="page">Trimothy’s Game</a><a href="/contact">Contact</a><a class="btn btn-primary" href="/estimate">Free estimate</a></nav>
+<nav class="nav" id="site-nav" aria-label="Main"><a href="/">Home</a><a href="/about">About</a><a href="/services">Services</a><a href="/game" aria-current="page">Tim’s Game</a><a href="/contact">Contact</a><a class="btn btn-primary" href="/estimate">Free estimate</a></nav>
 </div></header>
 <main id="main">
 
-<section class="page-hero"><div class="wrap"><div><p class="kicker">Play</p><h1>Trimothy’s Game</h1><p class="lead" style="margin-top:14px">Two plumbing challenges from our Head of Splash Quality. Fill the pool, then patch the leaks before the bucket overflows.</p></div><div class="art"><img src="/img/pose-shaka.webp" alt="Trimothy giving a shaka" width="382" height="550"></div></div></section>
-<section><div class="wrap">
+<section class="page-hero game-hero"><div class="wrap"><div><p class="kicker">Play</p><h1>Tim’s Game</h1><p class="lead" style="margin-top:14px">Three games from our Head of Splash Quality. Run the pipeline, connect the pool, and keep the basement dry.</p></div><div class="art"><img src="/img/pose-shaka.webp" alt="Tim giving a shaka" width="573" height="825"></div></div></section>
+<section class="arcade"><div class="wrap">
 <div class="game-tabs" role="tablist" aria-label="Games">
-<button role="tab" id="tab-pipes" aria-selected="true" aria-controls="panel-pipes">Pipe Panic</button>
-<button role="tab" id="tab-leaks" aria-selected="false" aria-controls="panel-leaks" tabindex="-1">Leak Patrol</button></div>
+<button role="tab" id="tab-dash" aria-selected="true" aria-controls="panel-dash"><b>Pipeline Dash</b><small>Run &amp; collect</small></button>
+<button role="tab" id="tab-pipes" aria-selected="false" aria-controls="panel-pipes" tabindex="-1"><b>Pipe Panic</b><small>Connect the pool</small></button>
+<button role="tab" id="tab-leaks" aria-selected="false" aria-controls="panel-leaks" tabindex="-1"><b>Leak Patrol</b><small>Stop the flood</small></button></div>
 <div class="game-shell">
-<div>
-<div id="panel-pipes" role="tabpanel" aria-labelledby="tab-pipes" class="game-panel">
-<div class="game-hud"><span class="chip" id="pp-level">Level 1</span><span class="chip" id="pp-moves">Moves: 0</span><span class="chip" id="pp-best">Best: –</span></div>
-<p style="margin:0 0 12px">Tap a pipe to turn it. Connect the faucet on the left to the pool on the right.</p>
-<div class="board-wrap"><div class="endcap" id="pp-left" aria-hidden="true"></div><div class="pipe-board" id="pp-board" aria-label="Pipe puzzle"></div><div class="endcap" id="pp-right" aria-hidden="true"></div></div>
-<div class="overlay" id="pp-win" hidden><h3>Pool filled!</h3><p id="pp-win-text"></p><button class="btn btn-primary" type="button" id="pp-next">Next level</button></div>
-<div class="btn-row" style="margin-top:14px"><button class="btn btn-outline" type="button" id="pp-reset">New puzzle</button></div>
-</div>
+<div class="game-main">
+
+<div id="panel-dash" role="tabpanel" aria-labelledby="tab-dash" class="game-panel">
+<div class="stage" id="dash-stage"><canvas id="dash-canvas" tabindex="0" aria-label="Pipeline Dash game. Use arrow keys or swipe."></canvas>
+<div class="stage-tools"><button type="button" class="tool" data-act="pause" aria-label="Pause">❚❚</button><button type="button" class="tool" data-act="sound" aria-label="Sound on or off">♪</button><button type="button" class="tool" data-act="full" aria-label="Full screen">⤢</button></div>
+<div class="ov" id="dash-ov"><div class="ov-card"><p class="ov-kicker">Tim’s</p><h3 class="ov-title">Pipeline Dash</h3>
+<p class="ov-text">Run the backyard pipeline. Jump the leaks, slide under burst pipes, dodge the water heaters and grab every fitting.</p>
+<ul class="legend"><li><i class="lg copper"></i>Copper elbow <b>+10</b></li><li><i class="lg pvc"></i>PVC tee <b>+5</b></li><li><i class="lg gold"></i>Golden valve <b>+50 &amp; splash shield</b></li></ul>
+<p class="ov-controls"><span class="kb">Keys: ← → move · ↑ or Space jump · ↓ slide</span><span class="tc">Swipe ← → to move · swipe ↑ or tap to jump · swipe ↓ to slide</span></p>
+<p class="ov-score" hidden></p><button class="btn btn-teal btn-lg ov-go" type="button">Start running</button></div></div>
+</div></div>
+
+<div id="panel-pipes" role="tabpanel" aria-labelledby="tab-pipes" class="game-panel" hidden>
+<div class="stage" id="pipes-stage"><canvas id="pipes-canvas" tabindex="0" aria-label="Pipe Panic puzzle. Tap pipes to turn them, or use arrow keys and Space."></canvas>
+<div class="stage-tools"><button type="button" class="tool" data-act="valve" aria-label="Open the valve now">Open valve</button><button type="button" class="tool" data-act="sound" aria-label="Sound on or off">♪</button><button type="button" class="tool" data-act="full" aria-label="Full screen">⤢</button></div>
+<div class="ov" id="pipes-ov"><div class="ov-card"><p class="ov-kicker">Tim’s</p><h3 class="ov-title">Pipe Panic</h3>
+<p class="ov-text">The water’s coming! Turn the copper pipes to connect the faucet to the pool before the pressure gauge hits zero. Open the valve early for bonus points.</p>
+<p class="ov-controls"><span class="kb">Click a pipe to turn it (right-click turns it back) · or arrow keys + Space · V opens the valve</span><span class="tc">Tap a pipe to turn it · tap “Open valve” when you’re ready</span></p>
+<p class="ov-score" hidden></p><button class="btn btn-teal btn-lg ov-go" type="button">Let’s plumb</button></div></div>
+</div></div>
+
 <div id="panel-leaks" role="tabpanel" aria-labelledby="tab-leaks" class="game-panel" hidden>
-<div class="game-hud"><span class="chip" id="lp-score">Fixed: 0</span><span class="chip" id="lp-time">Time: 0s</span><span class="chip" id="lp-best">Best: –</span></div>
-<p style="margin:0 0 12px">Leaks pop up all over the wall. Tap a leaking joint to fix it. Every leak fills the bucket. Don’t let it overflow!</p>
-<div class="wall" id="lp-wall" aria-label="Pipe joints"></div>
-<div class="bucket"><div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px"><span>Bucket</span><span id="lp-pct">0%</span></div><div class="bar"><div class="fill" id="lp-fill"></div></div></div>
-<div class="overlay" id="lp-over"><h3 id="lp-title">Ready, plumber?</h3><p id="lp-text">Fix as many leaks as you can.</p><button class="btn btn-primary" type="button" id="lp-start">Start</button></div>
+<div class="stage" id="leaks-stage"><canvas id="leaks-canvas" tabindex="0" aria-label="Leak Patrol. Tap leaking joints to fix them, or use arrow keys and Space."></canvas>
+<div class="stage-tools"><button type="button" class="tool" data-act="pause" aria-label="Pause">❚❚</button><button type="button" class="tool" data-act="sound" aria-label="Sound on or off">♪</button><button type="button" class="tool" data-act="full" aria-label="Full screen">⤢</button></div>
+<div class="ov" id="leaks-ov"><div class="ov-card"><p class="ov-kicker">Tim’s</p><h3 class="ov-title">Leak Patrol</h3>
+<p class="ov-text">The basement pipes are springing leaks and the water’s rising around Tim’s boots. Fix leaks fast to build a combo. Red bursts take three hits.</p>
+<p class="ov-controls"><span class="kb">Click a leak to fix it · or arrow keys + Space</span><span class="tc">Tap the leaks to fix them</span></p>
+<p class="ov-score" hidden></p><button class="btn btn-teal btn-lg ov-go" type="button">Start patrol</button></div></div>
+</div></div>
+
 </div>
+<aside class="side-card" aria-live="polite"><img id="trim-pose" src="/img/pose-wave.webp" alt="Tim" width="592" height="825"><div class="say" id="trim-say">Hey! I’m Tim. Pick a game and let’s get wet.</div>
+<div class="bests"><p class="kicker" style="margin:0 0 6px">Your best scores</p><div><span>Pipeline Dash</span><b id="best-dash">–</b></div><div><span>Pipe Panic</span><b id="best-pipes">–</b></div><div><span>Leak Patrol</span><b id="best-leaks">–</b></div></div></aside>
 </div>
-<aside class="side-card" aria-live="polite"><img id="trim-pose" src="/img/pose-wave.webp" alt="Trimothy" width="382" height="550"><div class="say" id="trim-say">Hey! I’m Trimothy. Let’s get that water flowing.</div></aside>
-</div>
-<p class="note" style="margin-top:22px">Need a real plumber? Trimothy recommends Eric: <a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a></p>
+<p class="note" style="margin-top:22px">Need a real plumber? Tim recommends Eric: <a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a></p>
 </div></section>
 </main>
 <footer class="site-footer"><div class="inner"><div class="wrap">
 <div class="foot-brand"><img src="/img/badge.webp" alt="" width="64" height="64">Trim Waterworks</div>
-<div class="foot-links"><a href="/about">About</a><a href="/services">Services</a><a href="/estimate">Free estimate</a><a href="/game">Trimothy’s Game</a><a href="/contact">Contact</a></div>
+<div class="foot-links"><a href="/about">About</a><a href="/services">Services</a><a href="/estimate">Free estimate</a><a href="/game">Tim’s Game</a><a href="/contact">Contact</a></div>
 <p><a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a><br>Sonoma &amp; Marin Counties · © <span data-year></span> Trim Waterworks</p>
 </div></div></footer>
-<div class="callbar"><a class="btn btn-primary" href="tel:+17075086544">Call</a><a class="btn btn-teal" href="/estimate">Free estimate</a></div>
-<script src="/js/site.js" defer></script>
-<script src="/js/game.js" defer></script>
+<div class="callbar"><a class="btn btn-primary" href="tel:+17075086544">Call</a><a class="btn btn-outline" href="sms:+17075086544">Text</a><a class="btn btn-teal" href="/estimate">Estimate</a></div>
+<script src="/js/site.js?v=5" defer></script>
+<script src="/js/game.js?v=5" defer></script>
 </body>
 </html>

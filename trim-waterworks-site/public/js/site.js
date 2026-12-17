@@ -1,5 +1,18 @@
-// Trim Waterworks: menu, footer year, forms
+// Trim Waterworks: menu, footer year, reveal animations, forms
 (function () {
+  // fade sections in as they scroll into view
+  var items = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+      });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    items.forEach(function (el, i) { el.style.transitionDelay = (i % 3) * 90 + "ms"; io.observe(el); });
+  } else {
+    items.forEach(function (el) { el.classList.add("in"); });
+  }
+
   // mobile menu
   var btn = document.querySelector(".menu-btn");
   var nav = document.getElementById("site-nav");

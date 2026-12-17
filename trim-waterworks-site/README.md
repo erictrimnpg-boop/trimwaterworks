@@ -1,69 +1,52 @@
 # Trim Waterworks website
 
-Pool service & maintenance, plumbing and power washing in Sonoma & Marin Counties.
+Pool Service & Maintenance · Plumbing · Power Washing — Sonoma & Marin Counties
 (707) 508-6544 · info@trimwaterworks.com
 
-Pages: Home, About (company overview, Eric’s story, Trimothy), Services, Free Estimate, Contact, and **Trimothy’s Game** (Pipe Panic + Leak Patrol).
-
-No build step and no packages to install: it’s plain HTML/CSS/JS served by a tiny Node server (`server.js`).
-
----
-
-## 1. Put it on GitHub (no coding needed)
-
-1. Go to **github.com** → sign in → click **+** (top right) → **New repository**.
-2. Name it `trim-waterworks-site`, keep it **Private** if you like, click **Create repository**.
-3. On the new repo page click **uploading an existing file**.
-4. Unzip `trim-waterworks-site.zip` on your computer, open the `trim-waterworks-site` folder, select **everything inside it** (including the `public` folder, `server.js`, `package.json`), and drag it into the GitHub page.
-5. Click **Commit changes**.
-
-## 2. Put it live on Railway
-
-1. Go to **railway.com** → sign in with GitHub.
-2. **New Project** → **Deploy from GitHub repo** → pick `trim-waterworks-site`.
-3. Railway detects Node and runs `npm start` automatically. Wait for the green “Success”.
-4. Open the service → **Settings** → **Networking** → **Generate Domain**. That’s your live link.
-5. To use your own domain (e.g. trimwaterworks.com): **Settings → Networking → Custom Domain**, then add the DNS record Railway shows you at your domain registrar.
-
-Every time you change a file on GitHub, Railway redeploys automatically.
-
-## 3. Getting estimate requests by email (recommended)
-
-Out of the box, every estimate and contact form is saved to the server log (Railway → your service → **Deployments → View logs**). To also get each one by email:
-
-1. Make a free account at **resend.com**, add and verify your domain, and create an API key.
-2. In Railway → your service → **Variables**, add:
-   - `RESEND_API_KEY` = your Resend key
-   - `NOTIFY_EMAIL` = `info@trimwaterworks.com`
-   - `FROM_EMAIL` = something on your verified domain, e.g. `website@trimwaterworks.com`
-3. Railway redeploys. Submit a test estimate on the live site and check your inbox.
-
-## 4. Things to fill in
-
-- `public/about.html` and `public/index.html`: swap the “Photo of Eric” boxes for a real photo (put it in `public/img/` and replace the `<div class="photo-slot">…</div>` with an `<img>`).
-- Read Eric’s story on the About page and edit anything that doesn’t sound right.
+Plain HTML/CSS/JS served by a tiny Node server (`server.js`, no dependencies, Node 18+).
+Pages: Home, About, Services, Free Estimate, Contact, Tim's Game (Pipeline Dash, Pipe Panic, Leak Patrol).
 
 ## Run it on your computer (optional)
+    npm start        # then open http://localhost:3000
 
-Install Node 18+ and run:
+## Put an update live (GitHub + Railway)
+1. Unzip the new version.
+2. In your GitHub repo, click **Add file → Upload files** and drag in everything that is
+   *inside* the `trim-waterworks-site` folder (server.js, package.json, railway.json, README.md,
+   .gitignore and the `public` folder). Replace the old files when asked.
+3. Click **Commit changes**. Railway sees the commit and redeploys by itself in 1–2 minutes.
+4. Hard-refresh your site (Ctrl+Shift+R on a computer, or close and reopen the tab on a phone).
 
-```
-npm start
-```
+## Where form submissions go
+Every estimate and contact request goes to **info@trimwaterworks.com** and is also written
+to the Railway logs (Deployments → View logs).
 
-then open http://localhost:3000.
+Railway variables (your service → **Variables**):
 
-## What’s inside
+| Variable | What it does | Default |
+|---|---|---|
+| `NOTIFY_EMAIL` | Inbox for requests | info@trimwaterworks.com |
+| `SITE_URL` | Your web address | https://www.trimwaterworks.com |
+| `RESEND_API_KEY` + `FROM_EMAIL` | Send through Resend (most reliable) | not set |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Also text each request to your phone | not set |
+| `NOTIFY_SMS` | Phone that gets the text | +17075086544 |
+| `FORMSUBMIT` | Set to `off` to stop using FormSubmit | on |
 
-```
-server.js            web server + form handling (no dependencies)
-package.json         tells Railway how to start the site
-railway.json         Railway settings (start command + health check)
-public/              everything visitors see
-  index.html about.html services.html estimate.html contact.html game.html thanks.html 404.html
-  css/styles.css     brand styles
-  js/site.js         menu + forms
-  js/game.js         Trimothy’s Game
-  img/               logo, Trimothy, poses, service images
-  fonts/             Barlow + Barlow Condensed (SIL Open Font License)
-```
+**Email with no setup (FormSubmit):** after deploying, send one test from your own estimate
+form. FormSubmit emails info@trimwaterworks.com an "Activate Form" message — click the button.
+That first test won't come through (the site will show the "please call" message); every
+request after that arrives as an email.
+
+**Resend (recommended later):** make a free account at resend.com, add the domain
+trimwaterworks.com, add the DNS records Resend shows you in GoDaddy, then set
+`RESEND_API_KEY` and `FROM_EMAIL` (e.g. `website@trimwaterworks.com`) in Railway.
+
+**Texts to your phone (optional):** needs a Twilio account and a Twilio phone number
+(paid, and US texting requires Twilio's business registration). Then set the three
+`TWILIO_` variables.
+
+If nothing can be delivered, the visitor sees a message asking them to call or text
+(707) 508-6544 instead, so no request is lost silently.
+
+## Fonts
+Barlow and Barlow Condensed (SIL Open Font License), self-hosted in `public/fonts`.

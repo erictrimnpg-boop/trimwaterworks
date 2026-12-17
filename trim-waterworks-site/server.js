@@ -2,11 +2,21 @@
 // Zero dependencies: runs on Node 18+ with `npm start` (Railway runs this automatically).
 //
 // Estimate and contact forms POST to /api/estimate and /api/contact.
-// Every request is printed to the server log (visible in Railway > Deployments > Logs).
-// To also receive each request by email, set these Railway variables (see README):
-//   RESEND_API_KEY   your API key from resend.com
-//   NOTIFY_EMAIL     where requests go, e.g. info@trimwaterworks.com
-//   FROM_EMAIL       a sender on a domain you verified with Resend, e.g. website@trimwaterworks.com
+// Every request is also printed to the server log (Railway > Deployments > View logs).
+//
+// WHERE SUBMISSIONS GO (set these in Railway > your service > Variables):
+//   NOTIFY_EMAIL   inbox for requests. Default: info@trimwaterworks.com
+//   Email option A (no account): FormSubmit is used automatically. The first request triggers
+//                  an "Activate form" email to NOTIFY_EMAIL; click it once and every request after
+//                  that arrives as an email.
+//   Email option B (recommended for the long run): Resend.
+//     RESEND_API_KEY  your API key from resend.com
+//     FROM_EMAIL      a sender on a domain you verified in Resend, e.g. website@trimwaterworks.com
+//   Text messages to your phone (optional, Twilio):
+//     TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (your Twilio number, e.g. +17075550123)
+//     NOTIFY_SMS      phone that gets the text. Default: +17075086544
+//   SITE_URL       your site address. Default: https://www.trimwaterworks.com
+//   FORMSUBMIT     set to "off" to stop using FormSubmit
 
 const http = require("http");
 const fs = require("fs");
@@ -104,12 +114,15 @@ function parseForm(raw, contentType) {
 const clean = (v, max = 2000) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-async function notify(subject, fields) {
-  const lines = Object.entries(fields).map(([k, v]) => `${k}: ${v}`);
-  console.log(`\n=== ${subject} ===\n${lines.join("\n")}\n`);
-  const { RESEND_API_KEY, NOTIFY_EMAIL, FROM_EMAIL } = process.env;
-  if (!RESEND_API_KEY || !NOTIFY_EMAIL || !FROM_EMAIL) return;
-  const html = `<h2>${escapeHtml(subject)}</h2><table>${Object.entries(fields)
+const NOTIFY_EMAIL = process.env.NOTIFY_EMAIL || "info@trimwaterworks.com";
+const NOTIFY_SMS = process.env.NOTIFY_SMS || "+17075086544";
+const SITE_URL = (process.env.SITE_URL || "https://www.trimwaterworks.com").replace(/\/$/, "");
+const timeout = (ms) => (AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+
+async function viaResend(subject, fields) {
+  const { RESEND_API_KEY, FROM_EMAIL } = process.env;
+  if (!RESEND_API_KEY || !FROM_EMAIL) return false;
+  const html = `<h2>${escapeHtml(subject)}</h2><table cellpadding="6">${Object.entries(fields)
     .map(([k, v]) => `<tr><td><b>${escapeHtml(k)}</b></td><td>${escapeHtml(String(v)).replace(/\n/g, "<br>")}</td></tr>`)
     .join("")}</table>`;
   try {
@@ -119,15 +132,71 @@ async function notify(subject, fields) {
       body: JSON.stringify({
         from: FROM_EMAIL,
         to: [NOTIFY_EMAIL],
-        reply_to: fields.Email || undefined,
+        reply_to: fields.Email && fields.Email !== "-" ? fields.Email : undefined,
         subject,
         html,
+        text: Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n"),
       }),
+      signal: timeout(10000),
     });
-    if (!r.ok) console.error("Email send failed:", r.status, await r.text());
+    if (!r.ok) { console.error("Resend failed:", r.status, await r.text()); return false; }
+    return true;
   } catch (e) {
-    console.error("Email send error:", e.message);
+    console.error("Resend error:", e.message);
+    return false;
   }
+}
+
+async function viaFormSubmit(subject, fields) {
+  if ((process.env.FORMSUBMIT || "").toLowerCase() === "off") return false;
+  try {
+    const body = { _subject: subject, _template: "table", _captcha: "false", ...fields };
+    if (fields.Email && fields.Email !== "-") body._replyto = fields.Email;
+    const r = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(NOTIFY_EMAIL)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", Origin: SITE_URL, Referer: SITE_URL + "/" },
+      body: JSON.stringify(body),
+      signal: timeout(12000),
+    });
+    const j = await r.json().catch(() => ({}));
+    const ok = r.ok && (j.success === true || j.success === "true");
+    if (!ok) console.error("FormSubmit did not deliver:", r.status, JSON.stringify(j).slice(0, 300));
+    return ok;
+  } catch (e) {
+    console.error("FormSubmit error:", e.message);
+    return false;
+  }
+}
+
+async function viaTwilio(text) {
+  const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_FROM: from } = process.env;
+  if (!sid || !token || !from) return false;
+  try {
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+      method: "POST",
+      headers: { Authorization: "Basic " + Buffer.from(`${sid}:${token}`).toString("base64"), "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ To: NOTIFY_SMS, From: from, Body: text.slice(0, 1500) }).toString(),
+      signal: timeout(10000),
+    });
+    if (!r.ok) { console.error("Twilio failed:", r.status, await r.text()); return false; }
+    return true;
+  } catch (e) {
+    console.error("Twilio error:", e.message);
+    return false;
+  }
+}
+
+// Sends the request by email (Resend first, FormSubmit as backup) and by text if Twilio is set up.
+// Returns true if at least one of them got through.
+async function notify(subject, fields) {
+  const lines = Object.entries(fields).map(([k, v]) => `${k}: ${v}`);
+  console.log(`\n=== ${subject} ===\n${lines.join("\n")}\n`);
+  const sms = viaTwilio(`${subject}\n${lines.filter((l) => !l.endsWith(": -")).join("\n")}`);
+  let emailed = await viaResend(subject, fields);
+  if (!emailed) emailed = await viaFormSubmit(subject, fields);
+  const texted = await sms;
+  console.log(`Delivery: email ${emailed ? "sent" : "NOT sent"}, text ${texted ? "sent" : "not sent"}`);
+  return emailed || texted;
 }
 
 async function handleForm(req, res, kind) {
@@ -161,6 +230,7 @@ async function handleForm(req, res, kind) {
     return json(400, { ok: false, error: "That email address doesn’t look right." });
   }
   const fields = { Name: name, Phone: phone || "-", Email: email || "-" };
+  let delivered = false;
   if (kind === "estimate") {
     const services = [].concat(data.services || []).map((s) => clean(s, 60)).filter(Boolean);
     Object.assign(fields, {
@@ -170,10 +240,13 @@ async function handleForm(req, res, kind) {
       "Best way to reach": clean(data.contact_pref, 20) || "-",
       Details: message || "-",
     });
-    await notify(`New free estimate request from ${name}`, fields);
+    delivered = await notify(`New free estimate request from ${name}`, fields);
   } else {
     fields.Message = message || "-";
-    await notify(`New website message from ${name}`, fields);
+    delivered = await notify(`New website message from ${name}`, fields);
+  }
+  if (!delivered) {
+    return json(502, { ok: false, error: "Sorry, we couldn’t send that right now. Please call or text (707) 508-6544 or email info@trimwaterworks.com." });
   }
   json(200, { ok: true });
 }
