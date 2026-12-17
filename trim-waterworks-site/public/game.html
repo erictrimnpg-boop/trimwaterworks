@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Binx’s Game | Trim Waterworks</title>
-<meta name="description" content="Run, plumb and patch with Binx the otter. Three free games from Trim Waterworks: Pipeline Dash, Pipe Panic and Leak Patrol.">
+<meta name="description" content="Run and plumb with Binx the otter. Two free games from Trim Waterworks: Pipeline Dash and Pipe Panic.">
 <link rel="canonical" href="https://www.trimwaterworks.com/game">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Trim Waterworks">
 <meta property="og:url" content="https://www.trimwaterworks.com/game">
 <meta property="og:title" content="Binx’s Game | Trim Waterworks">
-<meta property="og:description" content="Run, plumb and patch with Binx the otter. Three free games from Trim Waterworks: Pipeline Dash, Pipe Panic and Leak Patrol.">
+<meta property="og:description" content="Run and plumb with Binx the otter. Two free games from Trim Waterworks: Pipeline Dash and Pipe Panic.">
 <meta property="og:image" content="https://www.trimwaterworks.com/img/og-image.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="geo.region" content="US-CA">
@@ -20,7 +20,7 @@
 <script>document.documentElement.classList.add("js")</script>
 <link rel="preload" href="/fonts/barlow-condensed-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/styles.css?v=11">
+<link rel="stylesheet" href="/css/styles.css?v=14">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "HomeAndConstructionBusiness", "@id": "https://www.trimwaterworks.com/#business", "name": "Trim Waterworks", "url": "https://www.trimwaterworks.com", "telephone": "+1-707-508-6544", "email": "info@trimwaterworks.com", "logo": "https://www.trimwaterworks.com/img/logo.webp", "image": "https://www.trimwaterworks.com/img/og-image.jpg", "founder": {"@type": "Person", "name": "Eric Trim", "jobTitle": "Founder, Owner & Lead Technician"}, "areaServed": [{"@type": "AdministrativeArea", "name": "Sonoma County, CA"}, {"@type": "AdministrativeArea", "name": "Marin County, CA"}, {"@type": "City", "name": "Santa Rosa, CA"}, {"@type": "City", "name": "Petaluma, CA"}], "sameAs": ["https://www.instagram.com/trimwaterworks"], "knowsAbout": ["Pool service and maintenance", "Plumbing", "Water heaters", "Pressure washing", "Gutter cleaning", "Roof spraying"]}</script>
 </head>
 <body class="page-game">
@@ -36,7 +36,7 @@
 <section class="arcade"><div class="wrap">
 <div class="game-tabs" role="tablist" aria-label="Games">
 <button role="tab" id="tab-dash" aria-selected="true" aria-controls="panel-dash"><b>Pipeline Dash</b><small>Run &amp; collect</small></button>
-<button role="tab" id="tab-leaks" aria-selected="false" aria-controls="panel-leaks" tabindex="-1"><b>Leak Patrol</b><small>Stop the flood</small></button></div>
+<button role="tab" id="tab-pipes" aria-selected="false" aria-controls="panel-pipes" tabindex="-1"><b>Pipe Panic</b><small>Connect the pool</small></button></div>
 <div class="game-shell">
 <div class="game-main">
 
@@ -50,18 +50,19 @@
 <p class="ov-tiers">🏆 750 pts = 3% off · 1,500 = 5% · 3,000 = 10%</p><p class="ov-score" hidden></p><button class="btn btn-teal btn-lg ov-go" type="button">Start running</button></div></div>
 </div></div>
 
-<div id="panel-leaks" role="tabpanel" aria-labelledby="tab-leaks" class="game-panel" hidden>
-<div class="stage" id="leaks-stage"><canvas id="leaks-canvas" tabindex="0" aria-label="Leak Patrol. Tap leaking joints to fix them, or use arrow keys and Space."></canvas>
-<div class="stage-tools"><button type="button" class="tool" data-act="pause" aria-label="Pause">❚❚</button><button type="button" class="tool" data-act="sound" aria-label="Sound on or off">♪</button><button type="button" class="tool" data-act="full" aria-label="Full screen">⤢</button></div>
-<div class="ov" id="leaks-ov"><div class="ov-card"><p class="ov-kicker">Binx’s</p><h3 class="ov-title">Leak Patrol</h3>
-<p class="ov-text">The basement pipes are springing leaks and the water’s rising around Binx’s boots. Fix leaks fast to build a combo. Red bursts take three hits.</p>
-<p class="ov-controls"><span class="kb">Click a leak to fix it · or arrow keys + Space</span><span class="tc">Tap the leaks to fix them</span></p>
-<p class="ov-tiers">🏆 300 pts = 3% off · 600 = 5% · 1,200 = 10%</p><p class="ov-score" hidden></p><button class="btn btn-teal btn-lg ov-go" type="button">Start patrol</button></div></div>
+<div id="panel-pipes" role="tabpanel" aria-labelledby="tab-pipes" class="game-panel" hidden>
+<div class="stage" id="pipes-stage"><canvas id="pipes-canvas" tabindex="0" aria-label="Pipe Panic puzzle. Tap pipes to turn them, or use arrow keys and Space."></canvas>
+<div class="stage-tools"><button type="button" class="tool" data-act="valve" aria-label="Open the valve now">Open valve</button><button type="button" class="tool" data-act="sound" aria-label="Sound on or off">♪</button><button type="button" class="tool" data-act="full" aria-label="Full screen">⤢</button></div>
+<div class="ov" id="pipes-ov"><div class="ov-card"><p class="ov-kicker">Binx’s</p><h3 class="ov-title">Pipe Panic</h3>
+<p class="ov-text">The water’s coming! Turn the copper pipes to connect the faucet to the pool before the pressure gauge hits zero. Open the valve early for bonus points.</p>
+<p class="ov-controls"><span class="kb">Click a pipe to turn it (right-click turns it back) · or arrow keys + Space · V opens the valve</span><span class="tc">Tap a pipe to turn it · tap “Open valve” when you’re ready</span></p>
+<p class="ov-tiers">🏆 Clear 3 levels = 3% off · 6 = 5% · 10 = 10%</p><p class="ov-score" hidden></p><button class="btn btn-teal btn-lg ov-go" type="button">Let’s plumb</button></div></div>
+</div></div>
 </div></div>
 
 </div>
 <aside class="side-card" aria-live="polite"><img id="trim-pose" src="/img/pose-wave.webp" alt="Binx" width="592" height="825"><div class="say" id="trim-say">Hey! I’m Binx. Pick a game and let’s get wet.</div>
-<div class="reward-box" id="reward-box"></div><div class="bests"><p class="kicker" style="margin:0 0 6px">Your best scores</p><div><span>Pipeline Dash</span><b id="best-dash">–</b></div><div><span>Leak Patrol</span><b id="best-leaks">–</b></div></div></aside>
+<div class="reward-box" id="reward-box"></div><div class="bests"><p class="kicker" style="margin:0 0 6px">Your best scores</p><div><span>Pipeline Dash</span><b id="best-dash">–</b></div><div><span>Pipe Panic</span><b id="best-pipes">–</b></div></div></aside>
 </div>
 <p class="note" style="margin-top:22px">Need a real plumber? Binx recommends Eric: <a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a></p>
 </div></section>
@@ -84,7 +85,7 @@
 <a href="tel:+17075086544"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Call or text Eric</a></div>
 <button class="helper-btn" type="button" aria-expanded="false" aria-controls="helper-panel"><img src="/img/binx-face.webp" alt="" width="120" height="120"><span>Need a hand?</span></button>
 </div>
-<script src="/js/site.js?v=11" defer></script>
-<script src="/js/game.js?v=11" defer></script>
+<script src="/js/site.js?v=14" defer></script>
+<script src="/js/game.js?v=14" defer></script>
 </body>
 </html>

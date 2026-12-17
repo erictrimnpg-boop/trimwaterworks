@@ -1,4 +1,4 @@
-// Binx's Game: Pipeline Dash and Leak Patrol. Plain JavaScript and <canvas>, no libraries.
+// Binx's Game: Pipeline Dash and Pipe Panic. Plain JavaScript and <canvas>, no libraries.
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
@@ -75,9 +75,9 @@
     clearTimeout(sayTimer);
   }
   // ---------------- discount rewards ----------------
-  // Both games go by score.
-  const TIERS = { dash: [[750, 3], [1500, 5], [3000, 10]], leaks: [[300, 3], [600, 5], [1200, 10]] };
-  const UNIT = { dash: "points", leaks: "points" };
+  // Pipeline Dash goes by score, Pipe Panic by levels cleared.
+  const TIERS = { dash: [[750, 3], [1500, 5], [3000, 10]], pipes: [[3, 3], [6, 5], [10, 10]] };
+  const UNIT = { dash: "points", pipes: "levels cleared" };
   const pctFor = (game, v) => TIERS[game].reduce((p, [t, pct]) => (v >= t ? pct : p), 0);
   function showReward() {
     const box = $("#reward-box"); if (!box) return;
@@ -898,222 +898,353 @@
   }
 
   // ===================================================================
-  // LEAK PATROL: fix leaks before the basement floods
+  // PIPE PANIC: turn the copper pipes to connect the faucet to the pool
+  // before the pressure gauge runs out.
   // ===================================================================
-  function LeakPatrol() {
-    const ov = overlay("leaks");
-    const st = Stage("leaks", (w) => (w < 640 ? Math.round(w * 1.25) : Math.round(Math.min(w * 0.62, 620))), () => { joints = []; if (!running) draw(); });
+  function PipePanic() {
+    const ov = overlay("pipes");
+    const st = Stage("pipes", (w) => (w < 640 ? Math.round(w * 1.12) : Math.round(Math.min(w * 0.66, 620))), () => { cache = {}; draw(); });
     const { canvas, ctx } = st;
-    let running = false, paused = false, raf = 0, last = 0, joints = [], parts = [], texts = [];
-    let G = null, best = store.get("tw_lp_best", 0); setBest("leaks", best);
-    let sel = 0, showSel = false;
+    const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+    const BASE = { straight: [0, 2], elbow: [0, 1] };
+    let L = null, level = store.get("tw_pp_level", 1), best = store.get("tw_pp_best", 0), raf = 0, last = 0, active = false;
+    let cursor = { r: 0, c: 0, show: false }, parts = [], cache = {};
+    setBest("pipes", best);
+    const conns = (cell) => BASE[cell.type].map((d) => (d + cell.rot) % 4);
 
-    function buildJoints() {
-      const W = st.W, H = st.H, rows = [0.2, 0.37, 0.54], cols = W < 640 ? [0.14, 0.38, 0.62, 0.86] : [0.12, 0.31, 0.5, 0.69, 0.88];
-      joints = [];
-      rows.forEach((ry, r) => cols.forEach((cx, c) => joints.push({ x: cx * W, y: ry * H, r, c, leak: null, fixT: 0, wrench: 0 })));
-    }
-    function reset() {
-      G = { t: 0, score: 0, water: 0, combo: 0, comboT: 0, spawnT: 1.2, fixed: 0, over: false, said: 0, shake: 0 };
-      parts = []; texts = []; buildJoints(); joints.forEach((j) => (j.leak = null));
-    }
-    function start() {
-      reset(); running = true; paused = false; ov.hide();
-      say("Leaks incoming! Keep my boots dry, please.", "wrench");
-      canvas.focus({ preventScroll: true });
-      last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
-    }
-    ov.onGo(() => { if (paused) togglePause(); else start(); });
-    function togglePause() {
-      if (!running) return; paused = !paused;
-      if (paused) ov.show("Paused", `${G.score.toLocaleString()} points so far`, "Back to patrol");
-      else { ov.hide(); last = performance.now(); canvas.focus({ preventScroll: true }); }
-    }
-    st.wrap.querySelector('[data-act="pause"]').addEventListener("click", togglePause);
-
-    function spawn() {
-      const free = joints.filter((j) => !j.leak);
-      if (!free.length) return;
-      const j = pick(free), big = G.t > 15 && Math.random() < 0.22;
-      j.leak = { hp: big ? 3 : 1, max: big ? 3 : 1, big, ang: rand(0, Math.PI * 2), age: 0 };
-      Sound.splash();
-    }
-    function fix(j) {
-      if (!running || paused || !j.leak) return;
-      j.leak.hp--; j.wrench = 0.35; Sound.fix();
-      for (let i = 0; i < 6; i++) parts.push({ x: j.x, y: j.y, vx: rand(-120, 120), vy: rand(-180, -40), r: rand(2, 3.5), c: "#ffd84a", life: 0.4, max: 0.4, g: 500 });
-      if (j.leak.hp <= 0) {
-        G.combo = G.comboT > 0 ? Math.min(G.combo + 1, 5) : 1; G.comboT = 1.3;
-        const pts = (j.leak.big ? 30 : 10) * G.combo;
-        G.score += pts; G.fixed++;
-        floatText(texts, j.x, j.y - 20, (G.combo > 1 ? `x${G.combo} ` : "") + "+" + pts, G.combo > 2 ? "#ffd84a" : "#fff");
-        if (G.combo > 1) Sound.combo(G.combo);
-        j.leak = null;
-        if (G.combo === 4 && G.t - G.said > 3) { G.said = G.t; say("Combo! You’re faster than Eric’s pipe wrench!", "shaka"); }
-      }
-    }
-    canvas.addEventListener("pointerdown", (e) => {
-      Sound.unlock(); if (!running) return;
-      const rect = canvas.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const rad = Math.max(30, st.W * 0.06);
-      let bestJ = null, bd = Infinity;
-      for (const j of joints) { const d = Math.hypot(j.x - x, j.y - y); if (d < rad && d < bd) { bd = d; bestJ = j; } }
-      showSel = false;
-      if (bestJ) fix(bestJ);
-    });
-    canvas.addEventListener("keydown", (e) => {
-      if (!running) return;
-      const cols = joints.filter((j) => j.r === 0).length;
-      const k = e.key;
-      const mv = { ArrowUp: -cols, ArrowDown: cols, ArrowLeft: -1, ArrowRight: 1 }[k];
-      if (mv != null) { showSel = true; sel = clamp(sel + mv, 0, joints.length - 1); e.preventDefault(); }
-      else if (k === " " || k === "Enter") { showSel = true; fix(joints[sel]); e.preventDefault(); }
-      else if (["p", "P", "Escape"].includes(k)) { togglePause(); e.preventDefault(); }
-    });
-
-    function gameOver() {
-      running = false; G.over = true; Sound.lose();
-      const nb = G.score > best; if (nb) { best = G.score; store.set("tw_lp_best", best); setBest("leaks", best); }
-      say(nb ? "New record! The basement’s a pool now, but still." : "Glub glub… I’m an otter, I’ll be fine. Try again!", nb ? "shaka" : "arms");
-      setTimeout(() => ov.show("Flooded!", `${G.score.toLocaleString()} points<small>${G.fixed} leaks fixed in ${Math.floor(G.t)}s</small>${nb ? '<span class="new">New best!</span>' : `<small>Best: ${best.toLocaleString()}</small>`}${reward("leaks", G.score)}`, "Patrol again"), 600);
-    }
-
-    function update(dt) {
-      G.t += dt; G.comboT = Math.max(0, G.comboT - dt); G.shake = Math.max(0, G.shake - dt);
-      if (G.comboT === 0) G.combo = 0;
-      G.spawnT -= dt;
-      if (G.spawnT <= 0) { spawn(); G.spawnT = Math.max(0.5, 1.7 - G.t * 0.02) * rand(0.7, 1.2); if (G.t > 30 && Math.random() < 0.25) spawn(); }
-      let flow = 0;
-      for (const j of joints) {
-        j.wrench = Math.max(0, j.wrench - dt);
-        if (!j.leak) continue;
-        j.leak.age += dt; flow += j.leak.big ? 2.2 : 1;
-        const n = j.leak.big ? 4 : 2, a = j.leak.ang;
-        for (let i = 0; i < n; i++) {
-          const sp = j.leak.big ? rand(180, 330) : rand(110, 220);
-          parts.push({ x: j.x, y: j.y, vx: Math.cos(a) * sp + rand(-40, 40), vy: Math.sin(a) * sp + rand(-40, 40), r: rand(1.8, j.leak.big ? 4.5 : 3.2), c: Math.random() < 0.6 ? "#59c7ea" : "#d9f6ff", life: rand(0.6, 1.1), max: 1.1, g: 800, floor: true });
+    // ---------- textures ----------
+    const TXP = (() => {
+      const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
+      const speck = (x, w, h, n, a, b) => { for (let i = 0; i < n; i++) { x.fillStyle = Math.random() < 0.5 ? a : b; x.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.6, 1 + Math.random() * 1.6); } };
+      // stucco wall
+      const [Wl, w] = mk(256, 256);
+      w.fillStyle = "#ece2d0"; w.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2600; i++) { w.fillStyle = `rgba(${Math.random() < 0.5 ? "120,100,70" : "255,255,255"},${Math.random() * 0.08})`; w.beginPath(); w.arc(Math.random() * 256, Math.random() * 256, Math.random() * 3 + 0.5, 0, 7); w.fill(); }
+      speck(w, 256, 256, 5000, "rgba(90,70,40,.08)", "rgba(255,255,255,.12)");
+      // pool water
+      const [Wt, t] = mk(256, 256);
+      const g = t.createLinearGradient(0, 0, 256, 256); g.addColorStop(0, "#1a9fbf"); g.addColorStop(0.5, "#27b6d1"); g.addColorStop(1, "#1592b2");
+      t.fillStyle = g; t.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 60; i++) {
+        const x = Math.random() * 256, y = Math.random() * 256, r = 8 + Math.random() * 22;
+        t.strokeStyle = `rgba(215,250,255,${0.15 + Math.random() * 0.25})`; t.lineWidth = 1.4 + Math.random() * 2;
+        for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+          t.beginPath(); for (let a = 0; a <= 6.3; a += 0.7) { const rr = r * (0.7 + 0.5 * Math.sin(a * 3 + i)); const px = x + ox + Math.cos(a) * rr, py = y + oy + Math.sin(a) * rr * 0.8; a ? t.lineTo(px, py) : t.moveTo(px, py); } t.closePath(); t.stroke();
         }
       }
-      G.water = clamp(G.water + flow * 0.0085 * dt - 0.012 * dt, 0, 1);
-      const lvl = G.water;
-      if (lvl > 0.45 && G.t - G.said > 6) { G.said = G.t; say(lvl > 0.75 ? "I’m floating! This is fun but also bad!" : "Uh, my boots are getting wet…", "arms"); }
-      if (G.water >= 1) gameOver();
-      // particles land in the water
-      const surface = st.H - waterH();
-      for (let i = parts.length - 1; i >= 0; i--) if (parts[i].floor && parts[i].y > surface) parts.splice(i, 1);
+      return { wall: ctx.createPattern(Wl, "repeat"), water: ctx.createPattern(Wt, "repeat") };
+    })();
+
+    // a travertine paver for each board square, drawn once per size
+    function paver(c, seed) {
+      const key = "pv" + c + "_" + seed; if (cache[key]) return cache[key];
+      const cv = document.createElement("canvas"), d = Math.ceil(c * st.dpr); cv.width = cv.height = d; const x = cv.getContext("2d");
+      const tones = ["#e6d6b8", "#dcc8a6", "#e9dcc2", "#d9c3a0"];
+      const g = x.createLinearGradient(0, 0, d, d); g.addColorStop(0, "#f3e8d4"); g.addColorStop(0.5, tones[seed % 4]); g.addColorStop(1, "#c9b28c");
+      x.fillStyle = g; x.fillRect(0, 0, d, d);
+      let r = seed * 9301 + 49297; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+      for (let i = 0; i < d * 6; i++) { x.fillStyle = rnd() < 0.5 ? "rgba(110,85,50,.12)" : "rgba(255,255,255,.18)"; x.fillRect(rnd() * d, rnd() * d, 1 + rnd() * 2, 1 + rnd() * 2); }
+      for (let i = 0; i < 3; i++) { x.strokeStyle = "rgba(130,100,60,.15)"; x.lineWidth = 1 + rnd() * 2; x.beginPath(); const sx = rnd() * d, sy = rnd() * d; x.moveTo(sx, sy); x.quadraticCurveTo(sx + d * 0.2, sy + d * 0.1, sx + d * (rnd() - 0.3), sy + d * 0.4); x.stroke(); }
+      x.fillStyle = "rgba(255,255,255,.35)"; x.fillRect(0, 0, d, d * 0.03); x.fillRect(0, 0, d * 0.03, d);
+      x.fillStyle = "rgba(70,50,25,.25)"; x.fillRect(0, d * 0.97, d, d * 0.03); x.fillRect(d * 0.97, 0, d * 0.03, d);
+      return (cache[key] = cv);
+    }
+    // pipe path from one edge to another, in a cell of size s centered on 0,0 (true quarter-circle bends)
+    function pipePath(c, s, a, b) {
+      const mid = (d) => [DX[d] * s / 2, DY[d] * s / 2];
+      const p = mid(a), q = mid(b);
+      c.beginPath(); c.moveTo(p[0], p[1]);
+      if ((a + 2) % 4 === b) { c.lineTo(q[0], q[1]); return; }
+      const cx = (DX[a] + DX[b]) * s / 2, cy = (DY[a] + DY[b]) * s / 2; // the shared corner
+      const ang = (x, y) => Math.atan2(y - cy, x - cx);
+      const a0 = ang(p[0], p[1]), a1 = ang(q[0], q[1]);
+      let diff = a1 - a0; while (diff > Math.PI) diff -= 2 * Math.PI; while (diff < -Math.PI) diff += 2 * Math.PI;
+      c.arc(cx, cy, s / 2, a0, a1, diff < 0);
+    }
+    // a copper pipe piece, shaded like a round tube, cached per size and type
+    function pipeSprite(type, s) {
+      const key = type + s; if (cache[key]) return cache[key];
+      const d = Math.ceil(s * st.dpr), cv = document.createElement("canvas"); cv.width = cv.height = d;
+      const x = cv.getContext("2d"); x.scale(st.dpr, st.dpr); x.translate(s / 2, s / 2);
+      const [a, b] = BASE[type];
+      x.lineCap = "butt";
+      // soft contact shadow on the pavers
+      x.save(); x.translate(s * 0.03, s * 0.05); x.filter = `blur(${Math.max(1, s * 0.03)}px)`; pipePath(x, s, a, b); x.lineWidth = s * 0.3; x.strokeStyle = "rgba(40,25,10,.45)"; x.stroke(); x.restore();
+      // tube shading: dark rim to bright center
+      [[0.3, "#4a2309"], [0.27, "#7a3a14"], [0.235, "#a6561f"], [0.195, "#c56f33"], [0.15, "#dc8a4c"], [0.1, "#eba26a"]].forEach(([w, col]) => { pipePath(x, s, a, b); x.lineWidth = s * w; x.strokeStyle = col; x.stroke(); });
+      // specular highlight along the upper side of the tube
+      x.save(); x.translate(-s * 0.035, -s * 0.045); pipePath(x, s, a, b); x.lineWidth = s * 0.045; x.strokeStyle = "rgba(255,226,196,.85)"; x.stroke(); x.restore();
+      x.save(); x.translate(s * 0.045, s * 0.05); pipePath(x, s, a, b); x.lineWidth = s * 0.03; x.strokeStyle = "rgba(60,25,5,.35)"; x.stroke(); x.restore();
+      // press fittings at both ends
+      [a, b].forEach((dd) => {
+        x.save(); x.rotate(dd * Math.PI / 2);
+        const fw = s * 0.4, fh = s * 0.13, fy = -s / 2;
+        const fg = x.createLinearGradient(-fw / 2, 0, fw / 2, 0);
+        fg.addColorStop(0, "#5a2a0c"); fg.addColorStop(0.25, "#b5652c"); fg.addColorStop(0.45, "#f2b47f"); fg.addColorStop(0.6, "#c8743a"); fg.addColorStop(1, "#5a2a0c");
+        x.fillStyle = fg; x.fillRect(-fw / 2, fy, fw, fh);
+        x.fillStyle = "rgba(0,0,0,.25)"; x.fillRect(-fw / 2, fy + fh - s * 0.02, fw, s * 0.02);
+        x.fillStyle = "rgba(255,240,220,.5)"; x.fillRect(-fw / 2, fy + s * 0.025, fw, s * 0.012);
+        x.restore();
+      });
+      return (cache[key] = cv);
+    }
+
+    // ---------- puzzle ----------
+    function generate(lv) {
+      const n = Math.min(4 + Math.ceil(lv / 2), 8);
+      for (let tries = 0; tries < 200; tries++) {
+        const sr = ri(0, n - 1), er = ri(0, n - 1), seen = new Set(), path = [], key = (r, c) => r * n + c;
+        const dfs = (r, c) => {
+          path.push([r, c]); seen.add(key(r, c));
+          if (c === n - 1 && r === er && path.length >= n + Math.min(lv, 6)) return true;
+          if (path.length > n * n * 0.7) { path.pop(); seen.delete(key(r, c)); return false; }
+          const dirs = [0, 1, 2, 3].sort(() => Math.random() - 0.5).sort((a, b) => (b === 1) - (a === 1) + (Math.random() - 0.5) * 1.4);
+          for (const d of dirs) { const nr = r + DY[d], nc = c + DX[d]; if (nr < 0 || nc < 0 || nr >= n || nc >= n || seen.has(key(nr, nc))) continue; if (dfs(nr, nc)) return true; }
+          path.pop(); seen.delete(key(r, c)); return false;
+        };
+        if (!dfs(sr, 0)) continue;
+        const grid = [];
+        for (let r = 0; r < n; r++) { grid.push([]); for (let c = 0; c < n; c++) grid[r].push({ type: Math.random() < 0.6 ? "elbow" : "straight", rot: ri(0, 3), ang: 0, onPath: false, seed: ri(0, 50) }); }
+        path.forEach(([r, c], i) => {
+          const inD = i === 0 ? 3 : dirTo(path[i], path[i - 1]), outD = i === path.length - 1 ? 1 : dirTo(path[i], path[i + 1]);
+          const cell = grid[r][c]; cell.type = (inD + 2) % 4 === outD ? "straight" : "elbow"; cell.onPath = true;
+          for (let k = 0; k < 4; k++) { cell.rot = k; const cs = conns(cell); if (cs.includes(inD) && cs.includes(outD)) break; }
+          cell.sol = cell.rot;
+        });
+        let changed = 0;
+        grid.flat().forEach((cell) => { cell.rot = ri(0, 3); cell.ang = cell.rot * Math.PI / 2; });
+        path.forEach(([r, c]) => { const cell = grid[r][c]; const same = cell.type === "straight" ? cell.rot % 2 === cell.sol % 2 : cell.rot === cell.sol; if (!same) changed++; });
+        if (changed < Math.ceil(path.length * 0.6)) continue;
+        const time = Math.max(22, 50 - lv * 2.5);
+        return { n, grid, sr, er, time, timeLeft: time, moves: 0, leaks: 0, state: "play", flow: null, poolFill: 0, valveAng: 0 };
+      }
+    }
+    function dirTo(a, b) { for (let d = 0; d < 4; d++) if (a[0] + DY[d] === b[0] && a[1] + DX[d] === b[1]) return d; return -1; }
+    function trace() {
+      const { n, grid, sr, er } = L, chain = [];
+      let r = sr, c = 0, inD = 3;
+      for (let k = 0; k < n * n + 2; k++) {
+        if (r < 0 || c < 0 || r >= n || c >= n) return { chain, end: "out" };
+        const cell = grid[r][c], cs = conns(cell);
+        if (!cs.includes(inD)) return { chain, end: "gap" };
+        const outD = cs.find((d) => d !== inD);
+        chain.push({ r, c, inD, outD });
+        if (c === n - 1 && r === er && outD === 1) return { chain, end: "pool" };
+        r += DY[outD]; c += DX[outD]; inD = (outD + 2) % 4;
+      }
+      return { chain, end: "gap" };
+    }
+    function layout() {
+      const W = st.W, H = st.H, n = L ? L.n : 5, top = W < 640 ? 124 : 92;
+      const cell = Math.floor(Math.min((W - 24) / (n + 2.6), (H - top - 18) / n));
+      const gw = cell * n, x0 = Math.round((W - gw) / 2 + cell * 0.1), y0 = Math.round(top + (H - top - 18 - gw) / 2);
+      return { W, H, cell, x0, y0, n, top };
+    }
+
+    function newLevel() {
+      L = generate(level); parts = [];
+      cursor = { r: L.sr, c: 0, show: cursor.show };
+      active = true; ov.hide(); last = performance.now();
+      say(`Level ${level}. Connect the faucet to the pool before the pressure runs out!`, "wrench");
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+      canvas.focus({ preventScroll: true });
+    }
+    ov.onGo(() => {
+      if (!L || L.state === "won") newLevel();
+      else { L.state = "play"; L.timeLeft = Math.max(L.timeLeft, 15); ov.hide(); kick(); canvas.focus({ preventScroll: true }); }
+    });
+    function kick() { if (!active) { active = true; last = performance.now(); raf = requestAnimationFrame(loop); } }
+    function rotate(r, c, dir = 1) {
+      if (!L || L.state !== "play") return;
+      const cell = L.grid[r][c]; cell.rot = (cell.rot + dir + 4) % 4; L.moves++; Sound.click(); kick();
+    }
+    function openValve() {
+      if (!L || L.state !== "play") return;
+      L.state = "flow"; L.flow = { res: trace(), p: 0 }; Sound.flow(); kick();
+      say("Valve’s open! Fingers crossed… I mean, paws.", "clipboard");
+    }
+    st.wrap.querySelector('[data-act="valve"]').addEventListener("click", () => { Sound.unlock(); openValve(); canvas.focus({ preventScroll: true }); });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerdown", (e) => {
+      Sound.unlock(); if (!L) return;
+      const rect = canvas.getBoundingClientRect(), g = layout();
+      const c = Math.floor((e.clientX - rect.left - g.x0) / g.cell), r = Math.floor((e.clientY - rect.top - g.y0) / g.cell);
+      if (r >= 0 && c >= 0 && r < g.n && c < g.n) { cursor.r = r; cursor.c = c; cursor.show = false; rotate(r, c, e.button === 2 ? -1 : 1); }
+    });
+    canvas.addEventListener("keydown", (e) => {
+      if (!L) return;
+      const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+      if (mv) { cursor.show = true; cursor.r = clamp(cursor.r + mv[0], 0, L.n - 1); cursor.c = clamp(cursor.c + mv[1], 0, L.n - 1); e.preventDefault(); kick(); }
+      else if (e.key === " " || e.key === "Enter") { cursor.show = true; rotate(cursor.r, cursor.c, e.shiftKey ? -1 : 1); e.preventDefault(); }
+      else if (e.key === "v" || e.key === "V") { openValve(); e.preventDefault(); }
+    });
+
+    function finishFlow() {
+      const res = L.flow.res, g = layout();
+      if (res.end === "pool") {
+        L.state = "won"; Sound.win();
+        const stars = L.leaks === 0 ? (L.timeLeft >= L.time * 0.4 ? 3 : 2) : 1;
+        const pts = Math.max(0, 100 + Math.round(L.timeLeft * 6) + stars * 50 - L.leaks * 40);
+        const run = store.get("tw_pp_total", 0) + pts; store.set("tw_pp_total", run);
+        const nb = run > best; if (nb) { best = run; store.set("tw_pp_best", best); setBest("pipes", best); }
+        for (let i = 0; i < 70; i++) parts.push({ x: rand(0, g.W), y: -10, vx: rand(-60, 60), vy: rand(50, 220), r: rand(3, 6), c: pick(["#11a6ab", "#ffc99b", "#ffd84a", "#ffffff", "#0b3728"]), life: rand(1.2, 2.2), max: 2.2, g: 160 });
+        say(pick(["Pool’s filling! Cannonball time!", "That’s a Head of Splash Quality approved job.", "Smooth flow. Eric would be proud."]), "shaka");
+        level++; store.set("tw_pp_level", level);
+        setTimeout(() => ov.show("Pool filled!", `${"★".repeat(stars)}${"☆".repeat(3 - stars)}<small>+${pts} points · ${L.moves} turns · ${Math.ceil(L.timeLeft)}s left</small><small>Total: ${run.toLocaleString()}${nb ? " · new best!" : ""}</small>${reward("pipes", level - 1)}`, `Level ${level}`), 1300);
+      } else {
+        L.state = "leak"; L.leaks++; Sound.splash();
+        const lastK = res.chain[res.chain.length - 1];
+        let px, py, d;
+        if (lastK) { d = lastK.outD; px = g.x0 + (lastK.c + 0.5 + DX[d] * 0.5) * g.cell; py = g.y0 + (lastK.r + 0.5 + DY[d] * 0.5) * g.cell; }
+        else { d = 1; px = g.x0; py = g.y0 + (L.sr + 0.5) * g.cell; }
+        L.leakAt = { x: px, y: py, d, t: 1.4 };
+        say("Leak! Water everywhere! Find the gap.", "arms");
+        setTimeout(() => { L.flow = null; L.state = "pause"; ov.show("Leak!", `The water found a gap.<small>Turn the pipes to close it, then open the valve again.</small>`, "Back to work"); }, 1500);
+      }
+    }
+    function update(dt) {
+      for (const row of L.grid) for (const cell of row) {
+        const target = cell.rot * Math.PI / 2;
+        while (target - cell.ang > Math.PI) cell.ang += Math.PI * 2;
+        while (cell.ang - target > Math.PI) cell.ang -= Math.PI * 2;
+        cell.ang = lerp(cell.ang, target, 1 - Math.pow(0.00001, dt));
+      }
+      if (L.state === "play") {
+        const prev = Math.ceil(L.timeLeft); L.timeLeft = Math.max(0, L.timeLeft - dt);
+        if (Math.ceil(L.timeLeft) !== prev && L.timeLeft <= 5) Sound.tick();
+        if (L.timeLeft <= 0) openValve();
+      } else if (L.state === "flow") {
+        L.valveAng += dt * 6; L.flow.p += dt / 0.13;
+        if (L.flow.p >= L.flow.res.chain.length + 0.01) finishFlow();
+      } else if (L.state === "won") L.poolFill = Math.min(1, L.poolFill + dt * 0.9);
+      if (L.leakAt && L.leakAt.t > 0) {
+        L.leakAt.t -= dt; const { x, y, d } = L.leakAt;
+        for (let i = 0; i < 5; i++) parts.push({ x, y, vx: DX[d] * rand(120, 320) + rand(-90, 90), vy: DY[d] * rand(120, 320) + rand(-260, -40), r: rand(1.5, 4.5), c: Math.random() < 0.5 ? "#6fd3f0" : "#e6fbff", life: rand(0.5, 1), max: 1, g: 700 });
+      }
       stepParticles(parts, dt);
     }
-    const waterH = () => (st.H * 0.4) * (G ? G.water : 0) + 6;
 
-    let wall = null;
-    function wallPattern() {
-      const c = document.createElement("canvas"); c.width = 160; c.height = 80; const x = c.getContext("2d");
-      x.fillStyle = "#b9b2a4"; x.fillRect(0, 0, 160, 80);
-      x.fillStyle = "#c9c2b4";
-      [[0, 0, 78, 38], [82, 0, 78, 38], [-40, 40, 78, 38], [42, 40, 78, 38], [124, 40, 78, 38]].forEach((b) => x.fillRect(b[0] + 2, b[1] + 2, b[2] - 4, b[3] - 4));
-      return ctx.createPattern(c, "repeat");
+    // ---------- drawing ----------
+    function drawGauge(x, y, r, frac) {
+      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      g.addColorStop(0, "#f6f8f9"); g.addColorStop(1, "#c9d1d5");
+      ctx.fillStyle = "#6f7c83"; ctx.beginPath(); ctx.arc(x, y, r * 1.12, 0, 7); ctx.fill();
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      const a0 = Math.PI * 0.8, a1 = Math.PI * 2.2;
+      ctx.lineWidth = r * 0.14; ctx.lineCap = "butt";
+      [["#e5533d", 0, 0.25], ["#f4c430", 0.25, 0.5], ["#11a6ab", 0.5, 1]].forEach(([c, f0, f1]) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(x, y, r * 0.78, a0 + (a1 - a0) * f0, a0 + (a1 - a0) * f1); ctx.stroke(); });
+      ctx.strokeStyle = "#33403a"; ctx.lineWidth = 1.5;
+      for (let i = 0; i <= 10; i++) { const a = a0 + (a1 - a0) * i / 10; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 0.58, y + Math.sin(a) * r * 0.58); ctx.lineTo(x + Math.cos(a) * r * 0.68, y + Math.sin(a) * r * 0.68); ctx.stroke(); }
+      const a = a0 + (a1 - a0) * frac;
+      ctx.strokeStyle = "#c0392b"; ctx.lineWidth = r * 0.07; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7); ctx.stroke();
+      ctx.fillStyle = "#33403a"; ctx.beginPath(); ctx.arc(x, y, r * 0.1, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(x - r * 0.25, y - r * 0.4, r * 0.5, r * 0.2, -0.4, 0, 7); ctx.fill();
     }
+    function drawFaucet(x, y, s, flowing) {
+      // brass hose bib on the wall, with a copper stub running into the board
+      ctx.save(); ctx.translate(x, y);
+      const flange = ctx.createRadialGradient(-s * 0.05, -s * 0.05, s * 0.02, 0, 0, s * 0.32);
+      flange.addColorStop(0, "#fff0b8"); flange.addColorStop(0.5, "#c9a03a"); flange.addColorStop(1, "#6b4e12");
+      ctx.fillStyle = flange; ctx.beginPath(); ctx.arc(-s * 0.55, 0, s * 0.3, 0, 7); ctx.fill();
+      const body = ctx.createLinearGradient(0, -s * 0.18, 0, s * 0.18);
+      body.addColorStop(0, "#7a5a16"); body.addColorStop(0.35, "#f3d98a"); body.addColorStop(0.6, "#c9a03a"); body.addColorStop(1, "#5e430d");
+      ctx.fillStyle = body; rrect(ctx, -s * 0.55, -s * 0.16, s * 0.6, s * 0.32, s * 0.08); ctx.fill();
+      ctx.fillRect(-s * 0.2, -s * 0.34, s * 0.14, s * 0.22);
+      ctx.save(); ctx.translate(-s * 0.13, -s * 0.38); ctx.rotate(L ? L.valveAng : 0);
+      ctx.fillStyle = "#c0392b"; ctx.strokeStyle = "#7a1a10"; ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); rrect(ctx, -s * 0.05, -s * 0.24, s * 0.1, s * 0.24, s * 0.04); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.06, 0, 7); ctx.fillStyle = "#9a2a1c"; ctx.fill();
+      ctx.restore();
+      if (flowing) { ctx.fillStyle = "rgba(160,225,245,.8)"; ctx.fillRect(0, -s * 0.06, s * 0.1, s * 0.12); }
+      ctx.restore();
+    }
+    function drawPool(x, y, w, h, fill) {
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,.25)"; rrect(ctx, x + 4, y + 6, w, h, h * 0.18); ctx.fill();
+      const cop = ctx.createLinearGradient(x, y, x + w, y + h); cop.addColorStop(0, "#f6ecda"); cop.addColorStop(1, "#d8c6a6");
+      ctx.fillStyle = cop; rrect(ctx, x, y, w, h, h * 0.18); ctx.fill();
+      const ix = x + w * 0.12, iy = y + h * 0.1, iw = w * 0.76, ih = h * 0.8;
+      ctx.fillStyle = "#1e5f86"; rrect(ctx, ix, iy, iw, ih, h * 0.08); ctx.fill();
+      ctx.fillStyle = "#2a7aa8"; for (let i = 0; i < 12; i++) ctx.fillRect(ix + (iw / 12) * i + 1, iy + 1, iw / 12 - 2, ih * 0.06);
+      const wh = ih * (0.15 + fill * 0.8);
+      ctx.save(); rrect(ctx, ix, iy, iw, ih, h * 0.08); ctx.clip();
+      setPatT(TXP.water, 0.6, 0.6, performance.now() / 60, performance.now() / 90);
+      ctx.fillStyle = TXP.water; ctx.fillRect(ix, iy + ih - wh, iw, wh);
+      ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(ix, iy + ih - wh, iw, 2);
+      ctx.restore();
+      ctx.restore();
+    }
+    const setPatT = (p, sx, sy, tx, ty) => { try { if (p.setTransform) p.setTransform(new DOMMatrix([sx, 0, 0, sy, tx, ty])); } catch {} };
 
     function draw() {
       const W = st.W, H = st.H;
-      if (!joints.length) buildJoints();
-      wall = wall || wallPattern();
-      ctx.save();
-      if (G && G.shake) ctx.translate(rand(-3, 3), rand(-3, 3));
-      ctx.fillStyle = wall; ctx.fillRect(0, 0, W, H);
-      const vg = ctx.createRadialGradient(W / 2, H * 0.35, H * 0.1, W / 2, H * 0.5, H);
-      vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.35)"); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-      // floor
-      ctx.fillStyle = "#857c6c"; ctx.fillRect(0, H * 0.9, W, H * 0.1);
-      // pipes
-      const pw = Math.max(10, W * 0.022);
-      const rowsY = [...new Set(joints.map((j) => j.y))];
-      rowsY.forEach((y) => {
-        ctx.fillStyle = copperGrad(ctx, 0, y - pw, 0, y + pw); ctx.fillRect(0, y - pw / 2, W, pw);
-      });
-      joints.forEach((j, i) => {
-        if (j.r < 2 && i % 2 === 0) { const nx = j.x + W * 0.04; ctx.fillStyle = copperGrad(ctx, nx - pw, 0, nx + pw, 0); ctx.fillRect(nx - pw / 2, j.y, pw, rowsY[j.r + 1] - j.y); }
-      });
-      // a gauge on the wall for flavour
-      // Binx (front view) standing in the room
-      const img = IMG.front;
-      if (img.complete && img.naturalWidth) {
-        const th = H * 0.42, tw = th * img.naturalWidth / img.naturalHeight, floatUp = G ? Math.max(0, G.water - 0.55) * H * 0.35 : 0;
-        const bob = G && G.water > 0.55 ? Math.sin(performance.now() / 300) * 5 : 0;
-        ctx.drawImage(img, W - tw - W * 0.03, H * 0.96 - th - floatUp + bob, tw, th);
+      ctx.fillStyle = TXP.wall; setPatT(TXP.wall, 1, 1, 0, 0); ctx.fillRect(0, 0, W, H);
+      const lg = ctx.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, "rgba(255,240,210,.25)"); lg.addColorStop(1, "rgba(60,40,20,.18)");
+      ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+      if (!L) return;
+      const g = layout(), { cell, x0, y0, n } = g;
+      // HUD: real pressure gauge + level plate
+      const gr = Math.min(32, g.top * 0.36);
+      drawGauge(18 + gr, 12 + gr, gr, L.timeLeft / L.time);
+      const small = W < 640, px = small ? 14 : 30 + gr * 2, pyy = small ? 18 + gr * 2 + 6 : 14, pw = small ? W - 28 : Math.min(W - gr * 2 - 190, 360);
+      ctx.fillStyle = "rgba(11,55,40,.88)"; rrect(ctx, px, pyy, pw, small ? 36 : 44, 12); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.font = `italic 800 ${small ? 16 : 19}px ${DISPLAY}`;
+      ctx.fillText(`LEVEL ${level} · ${Math.ceil(L.timeLeft)}S PRESSURE · ${L.moves} TURNS`, px + 12, pyy + (small ? 19 : 23));
+      // board: raised paver deck with a shadow
+      ctx.fillStyle = "rgba(40,25,10,.35)"; rrect(ctx, x0 - 6, y0 - 2, cell * n + 12, cell * n + 12, 14); ctx.fill();
+      ctx.fillStyle = "#8f7a5c"; rrect(ctx, x0 - 6, y0 - 6, cell * n + 12, cell * n + 12, 14); ctx.fill();
+      const tr = trace(), wet = new Set(tr.chain.map((k) => k.r * n + k.c));
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const x = x0 + c * cell, y = y0 + r * cell, cl = L.grid[r][c];
+        ctx.drawImage(paver(Math.round(cell), cl.seed), x + 1.5, y + 1.5, cell - 3, cell - 3);
+        if (wet.has(r * n + c) && L.state === "play") { ctx.fillStyle = "rgba(17,166,171,.14)"; ctx.fillRect(x + 1.5, y + 1.5, cell - 3, cell - 3); }
+        ctx.save(); ctx.translate(x + cell / 2, y + cell / 2); ctx.rotate(cl.ang);
+        ctx.drawImage(pipeSprite(cl.type, Math.round(cell)), -cell / 2, -cell / 2, cell, cell); ctx.restore();
       }
-      // joints
-      for (let i = 0; i < joints.length; i++) {
-        const j = joints[i], r = pw * 1.15;
-        ctx.fillStyle = "#7a3b12"; rrect(ctx, j.x - r, j.y - r * 0.9, r * 2, r * 1.8, r * 0.3); ctx.fill();
-        ctx.fillStyle = "rgba(255,210,170,.6)"; ctx.fillRect(j.x - r * 0.8, j.y - r * 0.75, r * 1.6, r * 0.25);
-        if (j.leak) {
-          const pulse = 1 + Math.sin(performance.now() / 120) * 0.12;
-          ctx.strokeStyle = j.leak.big ? "#e5533d" : "#11a6ab"; ctx.lineWidth = j.leak.big ? 5 : 3;
-          ctx.beginPath(); ctx.arc(j.x, j.y, r * 2.2 * pulse, 0, 7); ctx.stroke();
-          if (j.leak.big) {
-            ctx.fillStyle = "#fff"; ctx.font = `italic 800 ${Math.round(r * 1.2)}px ${DISPLAY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.lineWidth = 4; ctx.strokeStyle = "#7a1a10"; ctx.strokeText(String(j.leak.hp), j.x, j.y - r * 3.2); ctx.fillText(String(j.leak.hp), j.x, j.y - r * 3.2);
-          }
-        }
-        if (j.wrench > 0) {
-          ctx.save(); ctx.translate(j.x + r * 1.6, j.y - r * 1.4); ctx.rotate(-1.2 + (0.35 - j.wrench) * 6);
-          ctx.fillStyle = "#3c4a50"; ctx.fillRect(-r * 0.25, 0, r * 0.5, r * 2.6);
-          ctx.beginPath(); ctx.arc(0, 0, r * 0.7, Math.PI * 0.15, Math.PI * 1.85); ctx.fill();
-          ctx.restore();
-        }
-        if (showSel && i === sel) { ctx.strokeStyle = "#ffd84a"; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(j.x, j.y, r * 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-      }
+      // water running inside the pipes
+      const drawWater = (k, part) => {
+        const cx = x0 + (k.c + 0.5) * cell, cy = y0 + (k.r + 0.5) * cell;
+        ctx.save(); ctx.translate(cx, cy); ctx.lineCap = "round";
+        ctx.setLineDash([cell * 1.6 * part, cell * 3]);
+        pipePath(ctx, cell, k.inD, k.outD); ctx.lineWidth = cell * 0.11; ctx.strokeStyle = "rgba(40,190,220,.9)"; ctx.stroke();
+        if (part >= 1) { ctx.setLineDash([cell * 0.06, cell * 0.14]); ctx.lineDashOffset = -performance.now() / 18; pipePath(ctx, cell, k.inD, k.outD); ctx.lineWidth = cell * 0.04; ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.stroke(); }
+        ctx.restore();
+      };
+      if (L.flow) { const { chain } = L.flow.res, p = L.flow.p; for (let i = 0; i < chain.length && i < p; i++) drawWater(chain[i], clamp(p - i, 0, 1)); }
+      if (L.state === "won") trace().chain.forEach((k) => drawWater(k, 1));
+      if (cursor.show && L.state === "play") { ctx.strokeStyle = "#11a6ab"; ctx.lineWidth = 4; rrect(ctx, x0 + cursor.c * cell + 3, y0 + cursor.r * cell + 3, cell - 6, cell - 6, cell * 0.12); ctx.stroke(); }
+      // faucet and pool
+      const fy = y0 + (L.sr + 0.5) * cell;
+      ctx.fillStyle = copperGrad(ctx, 0, fy - cell * 0.1, 0, fy + cell * 0.1); ctx.fillRect(x0 - cell * 0.5, fy - cell * 0.1, cell * 0.5, cell * 0.2);
+      drawFaucet(x0 - cell * 0.55, fy, cell, L.state === "flow" || L.state === "won");
+      const py = y0 + (L.er + 0.5) * cell;
+      ctx.fillStyle = copperGrad(ctx, 0, py - cell * 0.1, 0, py + cell * 0.1); ctx.fillRect(x0 + n * cell, py - cell * 0.1, cell * 0.25, cell * 0.2);
+      drawPool(x0 + n * cell + cell * 0.18, py - cell * 0.75, cell * 1.15, cell * 1.5, L.state === "won" ? L.poolFill : 0);
       drawParticles(ctx, parts);
-      // rising water
-      const wh = waterH(), top = H - wh, t = performance.now() / 600;
-      const wg = ctx.createLinearGradient(0, top, 0, H); wg.addColorStop(0, "rgba(40,180,215,.75)"); wg.addColorStop(1, "rgba(10,90,120,.85)");
-      ctx.fillStyle = wg; ctx.beginPath(); ctx.moveTo(0, H);
-      for (let x = 0; x <= W; x += 10) ctx.lineTo(x, top + Math.sin(x / 40 + t) * 4 + Math.sin(x / 17 - t * 1.6) * 2);
-      ctx.lineTo(W, H); ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 2; ctx.beginPath();
-      for (let x = 0; x <= W; x += 10) ctx.lineTo(x, top + Math.sin(x / 40 + t) * 4 + Math.sin(x / 17 - t * 1.6) * 2);
-      ctx.stroke();
-      drawTexts(ctx, texts, dtLast, W < 640 ? 22 : 28);
-      ctx.restore();
-      // HUD
-      if (G) {
-        const fs = W < 640 ? 24 : 30;
-        ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.font = `italic 800 ${fs}px ${DISPLAY}`;
-        ctx.lineWidth = 5; ctx.strokeStyle = "rgba(11,55,40,.85)"; ctx.fillStyle = "#fff";
-        const s1 = G.score.toLocaleString(); ctx.strokeText(s1, 14, 14); ctx.fillText(s1, 14, 14);
-        ctx.font = `700 ${Math.round(fs * 0.5)}px ${BODY}`;
-        const s2 = `${Math.floor(G.t)}s · ${G.fixed} fixed${G.combo > 1 ? " · combo x" + G.combo : ""}`;
-        ctx.lineWidth = 4; ctx.strokeText(s2, 14, 16 + fs); ctx.fillText(s2, 14, 16 + fs);
-        // flood meter
-        const mw = Math.min(180, W * 0.36), mx = 14, my = 22 + fs * 1.6;
-        ctx.fillStyle = "rgba(11,55,40,.75)"; rrect(ctx, mx, my, mw, 16, 8); ctx.fill();
-        ctx.fillStyle = G.water > 0.7 ? "#e5533d" : "#2fc3d6"; rrect(ctx, mx + 2, my + 2, (mw - 4) * G.water, 12, 6); ctx.fill();
-        ctx.fillStyle = "#fff"; ctx.font = `700 12px ${BODY}`; ctx.textBaseline = "middle"; ctx.fillText(`FLOOD ${Math.round(G.water * 100)}%`, mx + mw + 8, my + 8);
-      }
     }
-
-    let dtLast = 0;
     function loop(now) {
-      const dt = Math.min(0.05, (now - last) / 1000); last = now; dtLast = running && !paused ? dt : 0;
-      if (running && !paused) update(dt); else stepParticles(parts, dt);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (L && (!ov.open || L.state === "won")) update(dt);
       draw();
-      if (running || parts.length) raf = requestAnimationFrame(loop);
+      const busy = L && (L.state === "play" || L.state === "flow" || L.state === "leak" || (L.state === "won" && (parts.length || L.poolFill < 1)));
+      if (busy) raf = requestAnimationFrame(loop); else active = false;
     }
-    st.fit(); setTimeout(draw, 300); IMG.front.addEventListener("load", () => { if (!running) draw(); });
+    st.fit(); draw();
     return {
-      pause() { if (running && !paused) togglePause(); },
+      pause() { if (L && L.state === "play") { L.state = "pause"; ov.show("Paused", "Pressure’s holding.", "Back to work"); } },
       redraw: draw,
-      debug: { get G() { return G; }, get joints() { return joints; }, start, spawn },
+      debug: { get L() { return L; }, solve() { L.grid.flat().forEach((c) => { if (c.onPath) c.rot = c.sol; }); }, openValve, newLevel },
     };
   }
 
   // ---------------- tabs ----------------
-  const games = { dash: PipelineDash(), leaks: LeakPatrol() };
+  const games = { dash: PipelineDash(), pipes: PipePanic() };
   const tabs = [...document.querySelectorAll('.game-tabs [role="tab"]')];
   const lines = {
     dash: ["Pipeline Dash! Jump the leaks, slide under the sprays.", "shaka"],
-    leaks: ["Leak Patrol! Keep the basement dry.", "clipboard"],
+    pipes: ["Pipe Panic! Hook the faucet up to the pool.", "wrench"],
   };
   function select(tab) {
     tabs.forEach((t) => {
@@ -1137,5 +1268,5 @@
   if (games[hash]) select($("#tab-" + hash));
   document.addEventListener("visibilitychange", () => { if (document.hidden) Object.values(games).forEach((g) => g.pause()); });
   if (document.fonts && document.fonts.load) document.fonts.load(`italic 800 20px ${DISPLAY}`).then(() => Object.values(games).forEach((g) => g.redraw()));
-  if (DEBUG) window.__games = { dash: games.dash.debug, leaks: games.leaks.debug };
+  if (DEBUG) window.__games = { dash: games.dash.debug, pipes: games.pipes.debug };
 })();

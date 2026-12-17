@@ -49,7 +49,12 @@
     if (!reduce) {
       vid.src = window.innerWidth < 760 ? vid.dataset.srcSm : vid.dataset.srcLg;
       vid.muted = true;
+      vid.loop = true;
       var p = vid.play(); if (p && p.catch) p.catch(function () {});
+      // belt and braces: restart if a browser ever stops at the end or stalls near it
+      vid.addEventListener("ended", function () { vid.currentTime = 0; vid.play(); });
+      vid.addEventListener("timeupdate", function () { if (vid.duration && vid.currentTime > vid.duration - 0.08) { vid.currentTime = 0; } });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden && vid.paused && !(toggle && toggle.classList.contains("paused"))) vid.play().catch(function () {}); });
     } else if (toggle) toggle.hidden = true;
     if (toggle) toggle.addEventListener("click", function () {
       if (vid.paused) { vid.play(); toggle.setAttribute("aria-label", "Pause background video"); toggle.classList.remove("paused"); }

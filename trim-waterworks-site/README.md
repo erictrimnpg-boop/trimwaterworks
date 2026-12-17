@@ -4,7 +4,7 @@ Pool Service & Maintenance · Plumbing · Power Washing — Sonoma & Marin Count
 (707) 508-6544 · info@trimwaterworks.com
 
 Plain HTML/CSS/JS served by a tiny Node server (`server.js`, no dependencies, Node 18+).
-Pages: Home, About, Services (+ Pool Service, Plumbing and Power Washing pages), Our Work, Free Estimate, Contact, Binx's Game (Pipeline Dash, Leak Patrol).
+Pages: Home, About, Services (+ Pool Service, Plumbing and Power Washing pages), Our Work, Free Estimate, Contact, Binx's Game (Pipeline Dash, Pipe Panic).
 
 ## Run it on your computer (optional)
     npm start        # then open http://localhost:3000
@@ -21,8 +21,6 @@ Pages: Home, About, Services (+ Pool Service, Plumbing and Power Washing pages),
 Edit these in GitHub (open the file, click the pencil, change the text, Commit). Railway updates the site.
 
 - `public/data/site-settings.json`
-  - `poolPlanPrice`: e.g. `"$125"`. Empty shows "Free quote".
-  - `poolPlanUnit`: e.g. `"per month"`.
   - `googleReviewUrl`: your Google "write a review" link, for the Leave a review button.
 - `public/data/reviews.json`: paste real customer reviews (with their OK). They show on the home page.
 - `public/data/before-after.json`: list before/after photo pairs (photos go in `public/img/work/`).
@@ -74,7 +72,7 @@ open your service → **Settings → Volumes → Add Volume**, mount path `/data
 
 ## Game discount codes
 Scores in Binx's Game unlock BINX3 (3%), BINX5 (5%) or BINX10 (10%). Targets:
-Pipeline Dash 750 / 1,500 / 3,000 points · Leak Patrol 300 / 600 / 1,200 points.
+Pipeline Dash 750 / 1,500 / 3,000 points · Pipe Panic 3 / 6 / 10 levels cleared.
 Codes are entered on the estimate form and show up in the request email. Change targets in `public/js/game.js` (TIERS).
 
 ## Fonts
