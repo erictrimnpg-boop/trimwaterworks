@@ -1,0 +1,189 @@
+// Trim Waterworks website server.
+// Zero dependencies: runs on Node 18+ with `npm start` (Railway runs this automatically).
+//
+// Estimate and contact forms POST to /api/estimate and /api/contact.
+// Every request is printed to the server log (visible in Railway > Deployments > Logs).
+// To also receive each request by email, set these Railway variables (see README):
+//   RESEND_API_KEY   your API key from resend.com
+//   NOTIFY_EMAIL     where requests go, e.g. info@trimwaterworks.com
+//   FROM_EMAIL       a sender on a domain you verified with Resend, e.g. website@trimwaterworks.com
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+
+const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.join(__dirname, "public");
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+};
+
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "SAMEORIGIN",
+};
+
+// Pretty URLs: /services -> public/services.html
+function resolveFile(urlPath) {
+  let p = decodeURIComponent(urlPath.split("?")[0]);
+  if (p === "/") p = "/index.html";
+  if (!path.extname(p)) p += ".html";
+  const full = path.normalize(path.join(PUBLIC_DIR, p));
+  if (!full.startsWith(PUBLIC_DIR)) return null; // block path traversal
+  return full;
+}
+
+function send(res, status, body, type, extra = {}) {
+  res.writeHead(status, { "Content-Type": type, ...SECURITY_HEADERS, ...extra });
+  res.end(body);
+}
+
+function serveStatic(req, res) {
+  const file = resolveFile(req.url);
+  if (!file) return send(res, 400, "Bad request", "text/plain");
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      const notFound = path.join(PUBLIC_DIR, "404.html");
+      return fs.readFile(notFound, (e2, d2) =>
+        send(res, 404, e2 ? "Not found" : d2, "text/html; charset=utf-8")
+      );
+    }
+    const ext = path.extname(file).toLowerCase();
+    const cache = ext === ".html" ? "no-cache" : "public, max-age=604800";
+    send(res, 200, data, TYPES[ext] || "application/octet-stream", { "Cache-Control": cache });
+  });
+}
+
+// --- simple in-memory rate limit: 5 submissions per IP per 10 minutes
+const hits = new Map();
+function rateLimited(ip) {
+  const now = Date.now();
+  const list = (hits.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+  list.push(now);
+  hits.set(ip, list);
+  return list.length > 5;
+}
+
+function readBody(req, limit = 20000) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error("too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function parseForm(raw, contentType) {
+  if ((contentType || "").includes("application/json")) return JSON.parse(raw || "{}");
+  const params = new URLSearchParams(raw);
+  const out = Object.fromEntries(params);
+  out.services = params.getAll("services");
+  out._html = true; // plain form post (no JavaScript): answer with a page, not JSON
+  return out;
+}
+
+const clean = (v, max = 2000) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function notify(subject, fields) {
+  const lines = Object.entries(fields).map(([k, v]) => `${k}: ${v}`);
+  console.log(`\n=== ${subject} ===\n${lines.join("\n")}\n`);
+  const { RESEND_API_KEY, NOTIFY_EMAIL, FROM_EMAIL } = process.env;
+  if (!RESEND_API_KEY || !NOTIFY_EMAIL || !FROM_EMAIL) return;
+  const html = `<h2>${escapeHtml(subject)}</h2><table>${Object.entries(fields)
+    .map(([k, v]) => `<tr><td><b>${escapeHtml(k)}</b></td><td>${escapeHtml(String(v)).replace(/\n/g, "<br>")}</td></tr>`)
+    .join("")}</table>`;
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: FROM_EMAIL,
+        to: [NOTIFY_EMAIL],
+        reply_to: fields.Email || undefined,
+        subject,
+        html,
+      }),
+    });
+    if (!r.ok) console.error("Email send failed:", r.status, await r.text());
+  } catch (e) {
+    console.error("Email send error:", e.message);
+  }
+}
+
+async function handleForm(req, res, kind) {
+  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+  let html = false;
+  const json = (status, obj) => {
+    if (html) {
+      if (obj.ok) return send(res, 303, "", "text/plain", { Location: "/thanks" });
+      return send(res, status, `<p>${escapeHtml(obj.error)}</p><p><a href="javascript:history.back()">Go back</a></p>`, TYPES[".html"]);
+    }
+    send(res, status, JSON.stringify(obj), TYPES[".json"]);
+  };
+  if (rateLimited(ip)) return json(429, { ok: false, error: "Too many requests. Please call (707) 508-6544." });
+  let data;
+  try {
+    data = parseForm(await readBody(req), req.headers["content-type"]);
+    html = !!data._html;
+  } catch {
+    return json(400, { ok: false, error: "Something went wrong. Please try again." });
+  }
+  if (clean(data.company_website)) return json(200, { ok: true }); // honeypot: bots fill this hidden field
+
+  const name = clean(data.name, 120);
+  const phone = clean(data.phone, 40);
+  const email = clean(data.email, 160);
+  const message = clean(data.message, 3000);
+  if (!name || (!phone && !email)) {
+    return json(400, { ok: false, error: "Please add your name and a phone number or email." });
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json(400, { ok: false, error: "That email address doesn’t look right." });
+  }
+  const fields = { Name: name, Phone: phone || "-", Email: email || "-" };
+  if (kind === "estimate") {
+    const services = [].concat(data.services || []).map((s) => clean(s, 60)).filter(Boolean);
+    Object.assign(fields, {
+      Address: clean(data.address, 200) || "-",
+      City: clean(data.city, 80) || "-",
+      Services: services.join(", ") || clean(data.service, 60) || "-",
+      "Best way to reach": clean(data.contact_pref, 20) || "-",
+      Details: message || "-",
+    });
+    await notify(`New free estimate request from ${name}`, fields);
+  } else {
+    fields.Message = message || "-";
+    await notify(`New website message from ${name}`, fields);
+  }
+  json(200, { ok: true });
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/api/estimate") return handleForm(req, res, "estimate");
+  if (req.method === "POST" && req.url === "/api/contact") return handleForm(req, res, "contact");
+  if (req.url === "/health") return send(res, 200, "ok", "text/plain");
+  if (req.method === "GET" || req.method === "HEAD") return serveStatic(req, res);
+  send(res, 405, "Method not allowed", "text/plain");
+});
+
+server.listen(PORT, () => console.log(`Trim Waterworks site running on port ${PORT}`));

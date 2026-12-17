@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Estimate | Trim Waterworks</title>
+<meta name="description" content="Request a free estimate for pool service, plumbing or power washing in Sonoma and Marin Counties.">
+<meta property="og:title" content="Free Estimate | Trim Waterworks">
+<meta property="og:description" content="Request a free estimate for pool service, plumbing or power washing in Sonoma and Marin Counties.">
+<meta property="og:image" content="/img/og-image.jpg">
+<meta name="theme-color" content="#0b3728">
+<link rel="icon" href="/img/favicon.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="topbar"><div class="wrap"><span>Serving Sonoma &amp; Marin Counties</span><span><a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a></span></div></div>
+<header class="site-header"><div class="wrap">
+<a class="brand" href="/"><img src="/img/logo.webp" alt="Trim Waterworks" width="420" height="300"></a>
+<button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0b3728" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav class="nav" id="site-nav" aria-label="Main"><a href="/">Home</a><a href="/about">About</a><a href="/services">Services</a><a href="/game">Trimothy’s Game</a><a href="/contact">Contact</a><a class="btn btn-primary" href="/estimate">Free estimate</a></nav>
+</div></header>
+<main id="main">
+
+<section class="page-hero"><div class="wrap"><div><p class="kicker">Free estimates</p><h1>Get a free estimate</h1><p class="lead" style="margin-top:14px">Tell us a little about the job. We’ll get back to you with a price. Prefer to talk? Call <a href="tel:+17075086544">(707) 508-6544</a>.</p></div><div class="art"><img src="/img/pose-clipboard.webp" alt="Trimothy with a clipboard" width="382" height="550"></div></div></section>
+<section><div class="wrap">
+<form class="form js-form" action="/api/estimate" method="post" data-endpoint="/api/estimate" novalidate>
+<div class="row"><div class="field"><label for="name">Name *</label><input id="name" name="name" autocomplete="name" required></div>
+<div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="tel"></div>
+<div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email"></div></div>
+<div class="row"><div class="field"><label for="address">Service address</label><input id="address" name="address" autocomplete="street-address"></div>
+<div class="field"><label for="city">City</label><input id="city" name="city" autocomplete="address-level2"></div></div>
+<fieldset class="field"><legend>What do you need? (pick any)</legend><div class="choices">
+<label class="choice"><input type="checkbox" name="services" value="Pool service &amp; maintenance" data-key="pool"> Pool service &amp; maintenance</label>
+<label class="choice"><input type="checkbox" name="services" value="Plumbing" data-key="plumbing"> Plumbing</label>
+<label class="choice"><input type="checkbox" name="services" value="Power washing" data-key="power-washing"> Power washing</label></div></fieldset>
+<fieldset class="field"><legend>Best way to reach you</legend><div class="choices">
+<label class="choice"><input type="radio" name="contact_pref" value="Call" checked> Call</label>
+<label class="choice"><input type="radio" name="contact_pref" value="Text"> Text</label>
+<label class="choice"><input type="radio" name="contact_pref" value="Email"> Email</label></div></fieldset>
+<div class="field"><label for="message">Tell us about the job</label><textarea id="message" name="message" placeholder="What’s going on, and anything we should know (gate code, dogs, best times)."></textarea></div>
+<div class="hp" aria-hidden="true"><label for="company_website">Leave this empty</label><input id="company_website" name="company_website" tabindex="-1" autocomplete="off"></div>
+<p class="note">* Please include a phone number or an email so we can reach you.</p>
+<div class="btn-row"><button class="btn btn-primary" type="submit">Send my request</button></div>
+<p class="form-status" role="status" aria-live="polite"></p>
+</form></div></section>
+</main>
+<footer class="site-footer"><div class="inner"><div class="wrap">
+<div class="foot-brand"><img src="/img/badge.webp" alt="" width="64" height="64">Trim Waterworks</div>
+<div class="foot-links"><a href="/about">About</a><a href="/services">Services</a><a href="/estimate">Free estimate</a><a href="/game">Trimothy’s Game</a><a href="/contact">Contact</a></div>
+<p><a href="tel:+17075086544">(707) 508-6544</a> · <a href="mailto:info@trimwaterworks.com">info@trimwaterworks.com</a><br>Sonoma &amp; Marin Counties · © <span data-year></span> Trim Waterworks</p>
+</div></div></footer>
+<div class="callbar"><a class="btn btn-primary" href="tel:+17075086544">Call</a><a class="btn btn-teal" href="/estimate">Free estimate</a></div>
+<script src="/js/site.js" defer></script>
+
+</body>
+</html>
