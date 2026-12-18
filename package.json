@@ -1,0 +1,14 @@
+{
+  "name": "trim-waterworks-site",
+  "version": "1.0.0",
+  "description": "Trim Waterworks website: pool service, plumbing and power washing in Sonoma & Marin Counties.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
